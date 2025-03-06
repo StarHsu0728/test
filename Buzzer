@@ -1,0 +1,495 @@
+// 這是專案的主要結構，使用 React 與 Socket.io 建立即時通訊功能
+
+// 前端部分
+
+// App.js - 主應用程式
+import React, { useState, useEffect } from 'react';
+import { BrowserRouter as Router, Route, Routes, Navigate } from 'react-router-dom';
+import io from 'socket.io-client';
+
+import Home from './pages/Home';
+import HostRoom from './pages/HostRoom';
+import ParticipantRoom from './pages/ParticipantRoom';
+import './App.css';
+
+const App = () => {
+  const [socket, setSocket] = useState(null);
+
+  useEffect(() => {
+    // 連接到後端 Socket.io 伺服器
+    const newSocket = io('http://localhost:5000');
+    setSocket(newSocket);
+
+    return () => newSocket.disconnect();
+  }, []);
+
+  // 如果 socket 尚未建立，顯示載入中訊息
+  if (!socket) return <div className="loading">連接中...</div>;
+
+  return (
+    <Router>
+      <div className="app">
+        <Routes>
+          <Route path="/" element={<Home socket={socket} />} />
+          <Route path="/host/:roomId" element={<HostRoom socket={socket} />} />
+          <Route path="/participant/:roomId" element={<ParticipantRoom socket={socket} />} />
+          <Route path="*" element={<Navigate to="/" />} />
+        </Routes>
+      </div>
+    </Router>
+  );
+};
+
+export default App;
+
+// Home.js - 首頁，用來創建房間或加入房間
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import './Home.css';
+
+const Home = ({ socket }) => {
+  const [roomId, setRoomId] = useState('');
+  const [username, setUsername] = useState('');
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
+
+  // 創建新房間
+  const createRoom = () => {
+    if (!username) {
+      setError('請輸入您的名稱');
+      return;
+    }
+    
+    // 生成房間 ID
+    const newRoomId = Math.random().toString(36).substring(2, 8).toUpperCase();
+    
+    // 加入房間作為主持人
+    socket.emit('create_room', { roomId: newRoomId, username });
+    navigate(`/host/${newRoomId}`);
+  };
+
+  // 加入已存在的房間
+  const joinRoom = () => {
+    if (!username || !roomId) {
+      setError('請輸入您的名稱和房間代碼');
+      return;
+    }
+
+    socket.emit('join_room', { roomId, username });
+    
+    // 監聽房間存在與否
+    socket.once('room_joined', () => {
+      navigate(`/participant/${roomId}`);
+    });
+    
+    socket.once('room_not_found', () => {
+      setError('找不到該房間，請確認房間代碼');
+    });
+  };
+
+  return (
+    <div className="home">
+      <h1>線上搶答鈴</h1>
+      
+      <div className="form-group">
+        <label>您的名稱:</label>
+        <input 
+          type="text" 
+          value={username} 
+          onChange={(e) => setUsername(e.target.value)} 
+          placeholder="請輸入您的名稱"
+        />
+      </div>
+      
+      <div className="buttons">
+        <button onClick={createRoom}>創建新房間</button>
+        <div className="separator">或</div>
+        <div className="form-group">
+          <label>房間代碼:</label>
+          <input 
+            type="text" 
+            value={roomId} 
+            onChange={(e) => setRoomId(e.target.value.toUpperCase())} 
+            placeholder="輸入6位房間代碼"
+          />
+        </div>
+        <button onClick={joinRoom}>加入房間</button>
+      </div>
+      
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+};
+
+export default Home;
+
+// HostRoom.js - 主持人的房間頁面
+import React, { useState, useEffect } from 'react';
+import { useParams } from 'react-router-dom';
+import './HostRoom.css';
+
+const HostRoom = ({ socket }) => {
+  const { roomId } = useParams();
+  const [participants, setParticipants] = useState([]);
+  const [buzzerEnabled, setBuzzerEnabled] = useState(false);
+  const [buzzerList, setBuzzerList] = useState([]);
+  const [roomLink, setRoomLink] = useState('');
+
+  useEffect(() => {
+    // 設定房間連結
+    const baseUrl = window.location.origin;
+    setRoomLink(`${baseUrl}?room=${roomId}`);
+
+    // 監聽參與者加入/離開
+    socket.on('participant_joined', ({ participants: newParticipants }) => {
+      setParticipants(newParticipants);
+    });
+
+    socket.on('participant_left', ({ participants: newParticipants }) => {
+      setParticipants(newParticipants);
+    });
+
+    // 監聽搶答事件
+    socket.on('buzzer_pressed', ({ username, timestamp }) => {
+      if (buzzerEnabled) {
+        setBuzzerList(prev => {
+          // 確認不重複加入
+          if (!prev.some(item => item.username === username)) {
+            return [...prev, { username, timestamp }];
+          }
+          return prev;
+        });
+      }
+    });
+
+    return () => {
+      socket.off('participant_joined');
+      socket.off('participant_left');
+      socket.off('buzzer_pressed');
+    };
+  }, [socket, roomId, buzzerEnabled]);
+
+  // 啟用/停用搶答
+  const toggleBuzzer = () => {
+    const newState = !buzzerEnabled;
+    setBuzzerEnabled(newState);
+    
+    // 如果停用搶答，清空搶答列表
+    if (!newState) {
+      setBuzzerList([]);
+    }
+    
+    // 通知所有參與者搶答狀態變更
+    socket.emit('toggle_buzzer', { roomId, enabled: newState });
+  };
+
+  // 重置搶答
+  const resetBuzzer = () => {
+    setBuzzerList([]);
+    socket.emit('reset_buzzer', { roomId });
+  };
+
+  // 複製房間連結到剪貼簿
+  const copyRoomLink = () => {
+    navigator.clipboard.writeText(roomLink);
+    alert('房間連結已複製到剪貼簿');
+  };
+
+  return (
+    <div className="host-room">
+      <div className="room-header">
+        <h1>主持人控制台</h1>
+        <div className="room-info">
+          <p>房間代碼: <span>{roomId}</span></p>
+          <button onClick={copyRoomLink}>複製房間連結</button>
+        </div>
+      </div>
+
+      <div className="control-panel">
+        <button 
+          className={buzzerEnabled ? 'buzzer-active' : 'buzzer-inactive'} 
+          onClick={toggleBuzzer}
+        >
+          {buzzerEnabled ? '停止搶答' : '開始搶答'}
+        </button>
+        <button onClick={resetBuzzer}>重置搶答</button>
+      </div>
+
+      <div className="buzzer-results">
+        <h2>搶答順序</h2>
+        {buzzerList.length > 0 ? (
+          <ol>
+            {buzzerList.map((item, index) => (
+              <li key={index}>
+                <span className="participant-name">{item.username}</span>
+                <span className="buzzer-time">
+                  {new Date(item.timestamp).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit', 
+                    second: '2-digit',
+                    fractionalSecondDigits: 3
+                  })}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="no-results">尚未有人搶答</p>
+        )}
+      </div>
+
+      <div className="participants-list">
+        <h2>參與者 ({participants.length}/20)</h2>
+        {participants.length > 0 ? (
+          <ul>
+            {participants.map((participant, index) => (
+              <li key={index}>{participant}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="no-results">尚未有參與者加入</p>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default HostRoom;
+
+// ParticipantRoom.js - 參賽者的房間頁面
+import React, { useState, useEffect } from 'react';
+import { useParams } from 'react-router-dom';
+import './ParticipantRoom.css';
+
+const ParticipantRoom = ({ socket }) => {
+  const { roomId } = useParams();
+  const [username, setUsername] = useState('');
+  const [buzzerEnabled, setBuzzerEnabled] = useState(false);
+  const [hasBuzzed, setHasBuzzed] = useState(false);
+  const [participants, setParticipants] = useState([]);
+  const [hostPresent, setHostPresent] = useState(true);
+
+  useEffect(() => {
+    // 從 localStorage 取得使用者名稱
+    const storedUsername = localStorage.getItem('username');
+    if (storedUsername) {
+      setUsername(storedUsername);
+    }
+
+    // 監聽搶答狀態變更
+    socket.on('buzzer_status', ({ enabled }) => {
+      setBuzzerEnabled(enabled);
+      if (!enabled) {
+        setHasBuzzed(false);
+      }
+    });
+
+    // 監聽搶答重置
+    socket.on('buzzer_reset', () => {
+      setHasBuzzed(false);
+    });
+
+    // 監聽參與者名單更新
+    socket.on('participant_list', ({ participants: newParticipants }) => {
+      setParticipants(newParticipants);
+    });
+
+    // 監聽主持人離開
+    socket.on('host_disconnected', () => {
+      setHostPresent(false);
+    });
+
+    return () => {
+      socket.off('buzzer_status');
+      socket.off('buzzer_reset');
+      socket.off('participant_list');
+      socket.off('host_disconnected');
+    };
+  }, [socket]);
+
+  // 按下搶答鈴
+  const pressBuzzer = () => {
+    if (buzzerEnabled && !hasBuzzed) {
+      setHasBuzzed(true);
+      socket.emit('press_buzzer', { roomId, username });
+    }
+  };
+
+  return (
+    <div className="participant-room">
+      <div className="room-header">
+        <h1>參賽者: {username}</h1>
+        <p>房間代碼: {roomId}</p>
+      </div>
+
+      {!hostPresent && (
+        <div className="host-disconnected-warning">
+          主持人已離開房間
+        </div>
+      )}
+
+      <div className="buzzer-container">
+        <button 
+          className={`buzzer ${!buzzerEnabled ? 'disabled' : hasBuzzed ? 'pressed' : 'ready'}`}
+          onClick={pressBuzzer}
+          disabled={!buzzerEnabled || hasBuzzed}
+        >
+          {!buzzerEnabled 
+            ? '等待主持人開始搶答' 
+            : hasBuzzed 
+              ? '已搶答' 
+              : '按我搶答!'}
+        </button>
+      </div>
+
+      <div className="participants-list">
+        <h2>參與者 ({participants.length}/20)</h2>
+        <ul>
+          {participants.map((name, index) => (
+            <li key={index} className={name === username ? 'current-user' : ''}>
+              {name} {name === username ? '(你)' : ''}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+};
+
+export default ParticipantRoom;
+
+// 後端部分 - server.js
+
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const cors = require('cors');
+
+const app = express();
+app.use(cors());
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: "*",
+    methods: ["GET", "POST"]
+  }
+});
+
+// 存儲房間資訊
+const rooms = {};
+
+io.on('connection', (socket) => {
+  console.log(`User connected: ${socket.id}`);
+
+  // 創建房間
+  socket.on('create_room', ({ roomId, username }) => {
+    rooms[roomId] = {
+      host: socket.id,
+      hostName: username,
+      participants: [],
+      buzzerEnabled: false
+    };
+
+    socket.join(roomId);
+    console.log(`Room ${roomId} created by ${username}`);
+  });
+
+  // 加入房間
+  socket.on('join_room', ({ roomId, username }) => {
+    if (rooms[roomId]) {
+      // 限制參與者人數最多 20 人
+      if (rooms[roomId].participants.length >= 20) {
+        socket.emit('room_full');
+        return;
+      }
+
+      // 將使用者加入房間
+      socket.join(roomId);
+      rooms[roomId].participants.push({
+        id: socket.id,
+        username
+      });
+
+      // 通知房間內所有人新參與者加入
+      io.to(roomId).emit('participant_joined', {
+        participants: rooms[roomId].participants.map(p => p.username)
+      });
+
+      // 通知參與者目前房間狀態
+      socket.emit('buzzer_status', {
+        enabled: rooms[roomId].buzzerEnabled
+      });
+
+      // 通知加入者加入成功
+      socket.emit('room_joined');
+      console.log(`${username} joined room ${roomId}`);
+    } else {
+      socket.emit('room_not_found');
+    }
+  });
+
+  // 主持人開始/停止搶答
+  socket.on('toggle_buzzer', ({ roomId, enabled }) => {
+    if (rooms[roomId] && rooms[roomId].host === socket.id) {
+      rooms[roomId].buzzerEnabled = enabled;
+      io.to(roomId).emit('buzzer_status', { enabled });
+    }
+  });
+
+  // 重置搶答
+  socket.on('reset_buzzer', ({ roomId }) => {
+    if (rooms[roomId] && rooms[roomId].host === socket.id) {
+      io.to(roomId).emit('buzzer_reset');
+    }
+  });
+
+  // 參與者搶答
+  socket.on('press_buzzer', ({ roomId, username }) => {
+    if (rooms[roomId] && rooms[roomId].buzzerEnabled) {
+      // 將搶答信息傳給主持人
+      io.to(rooms[roomId].host).emit('buzzer_pressed', {
+        username,
+        timestamp: Date.now()
+      });
+    }
+  });
+
+  // 使用者離開
+  socket.on('disconnect', () => {
+    // 檢查是否為主持人
+    for (const roomId in rooms) {
+      if (rooms[roomId].host === socket.id) {
+        // 通知所有參與者主持人離開
+        io.to(roomId).emit('host_disconnected');
+        delete rooms[roomId];
+        console.log(`Host left room ${roomId}, room deleted`);
+        return;
+      }
+    }
+
+    // 檢查是否為參與者
+    for (const roomId in rooms) {
+      const participantIndex = rooms[roomId].participants.findIndex(
+        p => p.id === socket.id
+      );
+
+      if (participantIndex !== -1) {
+        const username = rooms[roomId].participants[participantIndex].username;
+        rooms[roomId].participants.splice(participantIndex, 1);
+        
+        // 通知房間內所有人參與者離開
+        io.to(roomId).emit('participant_left', {
+          participants: rooms[roomId].participants.map(p => p.username)
+        });
+        
+        console.log(`${username} left room ${roomId}`);
+        return;
+      }
+    }
+  });
+});
+
+const PORT = process.env.PORT || 5000;
+server.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
