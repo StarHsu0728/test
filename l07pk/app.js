@@ -16,10 +16,11 @@ const BUFF_HP=1.2,BUFF_ATK=1.3;
 const norm=s=>String(s??'').normalize('NFKC').replace(/[\sˉ　]/g,'').toLowerCase();
 const answersOf=q=>String(q.a).split(/[／\/|｜]/).map(norm).filter(Boolean);
 $('mode').textContent=DB.demo?'示範模式：只能在這台電腦的多個分頁間對戰（尚未設定 Firebase）':'';
-document.title=TITLE+'・全班連線版';$('gTitle').textContent=TITLE;
+document.title=TITLE;$('gTitle').textContent=TITLE;
 
-let ac=null;const tone=(f,d,type='sine',v=.12,f2)=>{if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}};
+let ac=null;const tone=(f,d,type='sine',v=.12,f2)=>{if(!ac||!sfxOn)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}};
 const sOk=()=>{tone(660,.1,'square',.06);setTimeout(()=>tone(990,.14,'square',.06),80)},sNg=()=>tone(160,.25,'square',.06,110),sHit=()=>{tone(300,.3,'sawtooth',.12,60);tone(80,.35,'triangle',.2,40)};
+let sfxOn=ls.get('pk-sfx',true);const sWhoosh=()=>tone(900,.18,'sawtooth',.05,200),sEnd=()=>[784,659,523,392].forEach((f,i)=>setTimeout(()=>tone(f,.3,'square',.07),i*180));
 const unlock=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
 
 if(new URLSearchParams(location.search).has('t')) teacher(); else student();
@@ -53,9 +54,17 @@ function student(){
     show('wait');drawPortrait($('wPor'),HEROES[hero]);$('wName').textContent=me.nm;
     $('wGrp').textContent=me.g?`第 ${me.g} 組・${me.lv||'-'} 級`:'';
     un.push(DB.on(room+'/bank',b=>{bank=Array.isArray(b)&&b.length?b:DEF_BANK;if(st)st.deck=[]}));
-    un.push(DB.on(room+'/meta',m=>{if(!m)return;const ch=!meta||meta.rd!==m.rd;meta=m;if(ch)watchRound()}));
+    un.push(DB.on(room+'/meta',m=>{if(!m)return;const ch=!meta||meta.rd!==m.rd,wasOver=meta&&meta.st==='over';meta=m;
+      if(m.st==='over'&&!wasOver)timeUp();else if(m.st!=='over'&&wasOver)resume();if(ch&&m.st!=='over')watchRound()}));
+    $('sfx').hidden=false;$('sfx').textContent='音效：'+(sfxOn?'開':'關');$('sfx').onclick=()=>{sfxOn=!sfxOn;ls.set('pk-sfx',sfxOn);$('sfx').textContent='音效：'+(sfxOn?'開':'關')};
     un.push(DB.on(room+'/pl',pl=>{const n=Object.values(pl||{}).filter(p=>p.on).length;$('wStat').textContent=`房間裡目前有 ${n} 位同學在線。`}));
   }
+  async function timeUp(){mtUn&&mtUn();mtUn=null;stopBot();if(st)st.done=true;sEnd();
+    const r=(await DB.get(room+'/pl/'+pid))||{};const n=(r.ok||0)+(r.ng||0);
+    $('oBig').textContent='時間到！';$('oTxt').textContent=`你今天共 ${r.w||0} 勝 ${r.l||0} 敗，答對 ${r.ok||0} 題，正確率 ${n?Math.round((r.ok||0)/n*100):0}%。`;
+    $('oNext').textContent='請看老師畫面上的各組成績。';
+    if(document.getElementById('battle').classList.contains('on'))$('bOver').hidden=false;else{$('wMsg').textContent='時間到！'+$('oTxt').textContent}}
+  function resume(){$('oNext').textContent='等老師幫你配對下一位對手……';$('bOver').hidden=true;$('wMsg').textContent='已加入房間，等待老師配對對手……';cur=null;watchRound()}
   let mtUn=null;
   function watchRound(){mtUn&&mtUn();
     mtUn=DB.on(room+'/mt/'+meta.rd,mt=>{if(!mt)return;
@@ -64,7 +73,7 @@ function student(){
   }
   // ---- 戰鬥 ----
   let sc=null,st=null;
-  async function startBattle(rd,mid,m){
+  async function startBattle(rd,mid,m){if(meta&&meta.st==='over')return;
     bun.forEach(f=>f());bun=[];stopBot();
     const oppId=m.a===pid?m.b:m.a,bot=oppId==='bot';
     const opp=bot?{nm:'電腦武將',hero:(mid.charCodeAt(mid.length-1)+1)%4}:(await DB.get(room+'/pl/'+oppId))||{nm:'對手',hero:1};
@@ -111,7 +120,7 @@ function student(){
       $('qOpts').innerHTML=opts.map((k,n)=>`<button class="opt" data-n="${n}"><span class="n">${'ABCD'[n]}</span><span>${esc(k?q.o[k-1]:q.a)}</span></button>`).join('')}}
   $('qOpts').addEventListener('click',e=>{const b=e.target.closest('.opt');if(b)answer(+b.dataset.n)});
   $('qFill').onsubmit=e=>{e.preventDefault();if(!$('qIn').value.trim())return;answer(null,$('qIn').value)};
-  function answer(n,text){if(!st||st.lock||st.busy||st.done)return;st.lock=true;$('qbox').classList.add('lock');
+  function answer(n,text){if(!st||st.lock||st.busy||st.done||(meta&&meta.st==='over'))return;st.lock=true;$('qbox').classList.add('lock');
     const {q,qi,opts}=st.q;let ok;
     if(q.t==='fill'){ok=answersOf(q).includes(norm(text));$('qIn').disabled=true;
       if(!ok){const key=norm(text).slice(0,20).replace(/[.#$\[\]\/]/g,'_')||'_';DB.inc(room+'/qs/'+qi+'/f/'+key)}}
@@ -126,11 +135,11 @@ function student(){
       $('qMsg').textContent='答錯，2 秒後換題';$('qMsg').className='msg ng';sNg();setTimeout(()=>{if(!st.done)deal()},q.t==='fill'?2600:2000)}
   }
   const save=()=>DB.set(st.base+'/'+pid,st.mine);
-  function myAttack(){st.busy=true;say(me.nm+' 出招！',900);
+  function myAttack(){st.busy=true;say(me.nm+' 出招！',900);sWhoosh();
     if(foeHp()<=0)DB.tx(room+'/res/'+cur.rd+'/'+cur.mid,w=>w?undefined:pid);
     sc.attack(0,()=>{sc.hit(1);sHit();pop(1,'−'+Math.round(dmgOf(st.mine)));draw()});
     setTimeout(()=>{st.busy=false;if(!st.done)deal()},950)}
-  function oppAttack(){if(st.busy){setTimeout(oppAttack,400);return}st.busy=true;say(st.opp_.nm+' 出招！',900);
+  function oppAttack(){if(st.busy){setTimeout(oppAttack,400);return}if(st.done)return;st.busy=true;say(st.opp_.nm+' 出招！',900);sWhoosh();
     if(myHp()<=0&&cur.bot)DB.tx(room+'/res/'+cur.rd+'/'+cur.mid,w=>w?undefined:'bot');
     sc.attack(1,()=>{sc.hit(0);sHit();pop(0,'−'+Math.round(dmgOf(st.opp)));draw()});
     setTimeout(()=>{st.busy=false},950)}
@@ -140,7 +149,7 @@ function student(){
       if(win){r.w=(r.w||0)+1;r.ls=0;if(r.buff){r.bw=(r.bw||0)+1;if(r.bw>=2){r.buff=false;r.bw=0}}}
       else{r.l=(r.l||0)+1;r.ls=(r.ls||0)+1;if(r.ls>=3&&!r.buff){r.buff=true;r.bw=0;r.ls=0}}
       return r}).then(x=>x.val||{})}
-  function finish(w){if(st.done)return;st.done=true;stopBot();const win=w===pid;
+  function finish(w){if(st.done||(meta&&meta.st==='over'))return;st.done=true;stopBot();const win=w===pid;
     const p=settle(win);
     setTimeout(()=>{sc.ko(win?1:0);sc.win(win?0:1);
       if(win)[523,659,784].forEach((f,i)=>setTimeout(()=>tone(f,.25,'square',.07),i*160));else tone(220,.6,'triangle',.12,110);
@@ -162,16 +171,16 @@ function student(){
 function teacher(){
   let room=null,code=null,meta=null,pl={},mt={},bt={},res={},qs={},bank=null,un=[],rdUn=[],idleSince=null,mcL=0,lastW=0;
   const sx=document.createElement('script');sx.src='lib/xlsx.full.min.js';document.head.append(sx);
-  let cfg={roster:ls.get('pk-roster',null),bank:ls.get('pk-bank',null),bankName:ls.get('pk-bankname','第七課〈與宋元思書〉')};
+  let cfg={roster:ls.get('pk-roster',null),bank:ls.get('pk-bank',null),bankName:ls.get('pk-bankname',BANK_NAME)};
   const prev=ls.get('pk-teacher',null);if(prev&&prev.day===today())$('tResume').hidden=false;
   $('tResume').onclick=()=>open(prev.code);
   $('tTitle').textContent=TITLE;
-  show('tsetup');summary();
+  show('tsetup');summary();$('sTime').value=ls.get('pk-dur','15');
   function summary(){const r=cfg.roster,b=cfg.bank||DEF_BANK;
     const gs=r?[...new Set(Object.values(r).map(x=>x.g))].filter(Boolean).length:0;
     $('cfgSum').innerHTML=`名單：${r?`${Object.keys(r).length} 人、${gs} 組`:'未設定（不分組，學生自填姓名）'}<br>題庫：${esc(cfg.bankName)}，${b.length} 題（選擇 ${b.filter(q=>q.t!=='fill').length}、填充 ${b.filter(q=>q.t==='fill').length}）`}
   $('fRoom').onsubmit=async e=>{e.preventDefault();const c=String(1000+Math.random()*9000|0),k='rooms/'+roomKey(c);
-    await DB.set(k+'/meta',{st:'lobby',rd:0,mc:0,hits:+$('sHits').value,pen:$('sPen').checked,ts:Date.now()});
+    await DB.set(k+'/meta',{st:'lobby',rd:0,mc:0,hits:+$('sHits').value,pen:$('sPen').checked,dur:+$('sTime').value,ts:Date.now()});ls.set('pk-dur',$('sTime').value);
     await DB.set(k+'/bank',cfg.bank||DEF_BANK);if(cfg.roster)await DB.set(k+'/roster',cfg.roster);
     ls.set('pk-teacher',{code:c,day:today()});open(c)};
   $('tNew').onclick=()=>{un.forEach(f=>f());rdUn.forEach(f=>f());un=[];rdUn=[];room=null;summary();show('tsetup')};
@@ -203,7 +212,7 @@ function teacher(){
   function setRoster(r){cfg.roster=r;ls.set('pk-roster',r);$('cErr').textContent='名單已更新。';if(room)DB.set(room+'/roster',r);
     if(room)Object.entries(pl).forEach(([k,p])=>{const x=r[p.seat];if(x)DB.update(room+'/pl/'+k,{g:x.g,lv:x.lv,nm:x.nm})});cfgInfo();summary()}
   $('bFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const b=parseBank(await readFile(f));setBank(b,f.name.replace(/\.\w+$/,''));$('cErr').textContent='題庫已更新。'}catch(x){$('cErr').textContent=x}e.target.value=''};
-  $('bDef').onclick=()=>setBank(null,'第七課〈與宋元思書〉');
+  $('bDef').onclick=()=>setBank(null,BANK_NAME);
   function setBank(b,name){cfg.bank=b;cfg.bankName=name;ls.set('pk-bank',b);ls.set('pk-bankname',name);$('cErr').textContent='';
     if(room){DB.set(room+'/bank',b||DEF_BANK);DB.set(room+'/qs',null)}cfgInfo();summary()}
   const dl=(rows,name)=>{if(!window.XLSX)return $('cErr').textContent='工具還在載入，請幾秒後再試。';const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'工作表1');XLSX.writeFile(wb,name)};
@@ -216,7 +225,7 @@ function teacher(){
     $('tCode').textContent=c;$('tCode2').textContent=c;
     const url=location.href.split(/[?#]/)[0];$('tUrl').textContent=url;
     try{const qr=qrcode(0,'M');qr.addData(url);qr.make();$('tQr').innerHTML=qr.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){$('tQr').textContent=''}
-    un.push(DB.on(room+'/meta',m=>{if(!m)return;const ch=!meta||meta.rd!==m.rd;meta=m;if(ch)watchRd();$('tPair').textContent=m.rd?'全班重新配對（第 '+(m.rd+1)+' 輪）':'開始配對（第 1 輪・跨組同級）'}));
+    un.push(DB.on(room+'/meta',m=>{if(!m)return;const ch=!meta||meta.rd!==m.rd;meta=m;if(ch)watchRd();$('tPair').textContent=m.st==='over'?'重新開始比賽':m.rd?'全班重新配對（第 '+(m.rd+1)+' 輪）':'開始配對（第 1 輪・跨組同級）'}));
     un.push(DB.on(room+'/pl',v=>{pl=v||{};render()}));
     un.push(DB.on(room+'/bank',v=>{bank=Array.isArray(v)&&v.length?v:DEF_BANK;renderMiss()}));
     un.push(DB.on(room+'/qs',v=>{qs=v||{};renderMiss()}));
@@ -244,15 +253,42 @@ function teacher(){
     if(reset){await DB.set(room+'/mt/'+rd,o);await DB.update(room+'/meta',{rd,mc,st:'play'})}
     else{await DB.update(room+'/mt/'+rd,o);await DB.update(room+'/meta',{mc})}}
   $('tPair').onclick=async()=>{const ids=Object.keys(pl).filter(k=>pl[k].on);if(!ids.length)return note('還沒有同學在線上。');
+    if(!meta.end||meta.st==='over'){await DB.update(room+'/meta',{end:Date.now()+(meta.dur||15)*60000,st:'play'});bgmPlay()}
     const {out,left}=pairs(ids,(meta.rd||0)===0?'level':'wins',false);
     await writeMatches((meta.rd||0)+1,[...out,...left.map(a=>({a,b:'bot'}))],true)};
   function note(t){$('tMatches').innerHTML=`<p class="small">${esc(t)}</p>`}
-  setInterval(()=>{if(!meta||!meta.rd||!$('tAuto').checked||Date.now()-lastW<4000)return;const busy=busyIds();
+  setInterval(()=>{if(!meta||!meta.rd||meta.st==='over'||!$('tAuto').checked||Date.now()-lastW<4000)return;const busy=busyIds();
     const idle=Object.keys(pl).filter(k=>pl[k].on&&!busy.has(k));if(!idle.length){idleSince=null;return}
     idleSince=idleSince||Date.now();const waited=Date.now()-idleSince;
     const {out,left}=pairs(idle,'wins',waited<10000);
     const list=[...out];if(waited>15000)left.forEach(a=>list.push({a,b:'bot'}));
     if(list.length){if(!left.length||waited>15000)idleSince=null;writeMatches(meta.rd,list)}},3000);
+  // ---- 倒數計時 ----
+  let endConfirm=0;
+  setInterval(()=>{if(!meta)return;const c=$('tClock'),box=c.parentElement;
+    if(!meta.end){const d=(meta.dur||15)*60;c.textContent=fmt(d);box.classList.remove('warn');return}
+    const rem=Math.max(0,Math.ceil((meta.end-Date.now())/1000));c.textContent=fmt(rem);box.classList.toggle('warn',rem<=60&&meta.st!=='over');
+    if(rem<=0&&meta.st==='play'){meta.st='over';DB.update(room+'/meta',{st:'over'});timeOver()}},250);
+  const fmt=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+  function addTime(n){if(!meta)return;const base=meta.end&&meta.st!=='over'?Math.max(meta.end,Date.now()):Date.now();
+    DB.update(room+'/meta',{end:base+n*60000,st:'play'});$('tOver').hidden=true;bgmPlay()}
+  $('tAdd1').onclick=()=>addTime(1);$('tAdd3').onclick=()=>addTime(3);
+  $('tEnd').onclick=()=>{if(!meta||!meta.end||meta.st==='over')return;if(Date.now()-endConfirm>3000){endConfirm=Date.now();$('tEnd').textContent='再按一次確定';setTimeout(()=>$('tEnd').textContent='提早結束',3000);return}
+    $('tEnd').textContent='提早結束';meta.st='over';DB.update(room+'/meta',{end:Date.now(),st:'over'});timeOver()};
+  function timeOver(){$('tOver').hidden=false;render();if(bgm){fade(bgm.volume,0,1500,()=>{bgm.pause();bgm.volume=+$('mVol').value;$('mPlay').textContent='▶ 播放'})}
+    try{const a=new (window.AudioContext||window.webkitAudioContext)();[784,659,523,392].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.2;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(a.destination);o.start(t);o.stop(t+.3)})}catch(e){}}
+  $('tOverClose').onclick=()=>$('tOver').hidden=true;
+  // ---- 背景音樂（只在教師畫面，存在這台電腦的瀏覽器裡）----
+  let bgm=null;const idb=(mode,fn)=>new Promise(ok=>{try{const r=indexedDB.open('pk-music',1);r.onupgradeneeded=()=>r.result.createObjectStore('m');r.onsuccess=()=>{const tx=r.result.transaction('m',mode);const q=fn(tx.objectStore('m'));tx.oncomplete=()=>ok(q&&q.result);tx.onerror=()=>ok(null)};r.onerror=()=>ok(null)}catch(e){ok(null)}});
+  function setMusic(blob,name){if(bgm){bgm.pause();URL.revokeObjectURL(bgm.src)}bgm=new Audio(URL.createObjectURL(blob));bgm.loop=true;bgm.volume=+$('mVol').value;
+    $('mName').textContent=name;$('musicInfo').textContent='背景音樂：'+name+'（按「開始配對」時自動播放）'}
+  idb('readonly',s=>s.get('bgm')).then(v=>{if(v&&v.blob)setMusic(v.blob,v.name);else $('musicInfo').textContent='尚未選擇背景音樂（可不用）。'});
+  const pick=e=>{const f=e.target.files[0];if(!f)return;setMusic(f,f.name);idb('readwrite',s=>s.put({blob:f,name:f.name},'bgm'));e.target.value=''};
+  $('sMusic').onchange=pick;$('mFile').onchange=pick;
+  function bgmPlay(){if(!bgm)return;bgm.play().then(()=>$('mPlay').textContent='⏸ 暫停').catch(()=>{})}
+  $('mPlay').onclick=()=>{if(!bgm)return $('mFile').click();if(bgm.paused)bgmPlay();else{bgm.pause();$('mPlay').textContent='▶ 播放'}};
+  $('mVol').oninput=()=>{if(bgm)bgm.volume=+$('mVol').value};
+  function fade(a,b,ms,done){const t0=performance.now();(function f(){const p=Math.min(1,(performance.now()-t0)/ms);if(bgm)bgm.volume=a+(b-a)*p;if(p<1)requestAnimationFrame(f);else done&&done()})()}
   function render(){if(!meta)return;const hits=meta.hits||4,dmg=100/hits;
     const ids=Object.keys(mt).sort().reverse();const live=ids.filter(k=>!res[k]),done=ids.filter(k=>res[k]);
     $('tMhd').textContent=meta.rd?`第 ${meta.rd} 輪・對戰中 ${live.length} 組・已完成 ${done.length} 場`:'對戰中';
@@ -264,8 +300,10 @@ function teacher(){
     const rows=Object.entries(pl).map(([k,p])=>({k,...p,n:(p.ok||0)+(p.ng||0)})).sort((x,y)=>(y.w||0)-(x.w||0)||(y.ok||0)-(x.ok||0)||x.seat-y.seat);
     $('tCount').textContent=`（在線 ${rows.filter(r=>r.on).length}／共 ${rows.length} 人）`;
     $('tRank').innerHTML=rows.map((r,i)=>`<tr><td>${i+1}</td><td><span class="dot ${r.on?'':'no'}"></span>${esc(r.seat)}號 ${esc(r.nm)}${r.buff?'<span class="buffb">加成</span>':''}</td><td>${esc(r.g||'')}</td><td>${esc(r.lv||'')}</td><td class="r">${r.w||0}</td><td class="r">${r.l||0}</td><td class="r">${r.n?Math.round((r.ok||0)/r.n*100)+'%':'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="small">等待同學加入……</td></tr>';
-    const G={};rows.forEach(r=>{if(!r.g)return;G[r.g]=G[r.g]||{w:0,n:0};G[r.g].w+=r.w||0;G[r.g].n++});
-    $('tGroups').innerHTML=Object.keys(G).sort().map(g=>`<div>第 ${esc(g)} 組<b>${G[g].w}</b><span class="small">勝・${G[g].n} 人</span></div>`).join('')||'<p class="small">設定分組名單後會顯示各組總勝場。</p>'}
+    const G={};const rg=cfg.roster?Object.values(cfg.roster).map(x=>x.g).filter(Boolean):[];(rg.length?rg:['1','2','3']).forEach(g=>G[g]=G[g]||{w:0,n:0,on:0});
+    rows.forEach(r=>{if(!r.g)return;G[r.g]=G[r.g]||{w:0,n:0,on:0};G[r.g].w+=r.w||0;G[r.g].n++;if(r.on)G[r.g].on++});
+    const top=Math.max(...Object.values(G).map(x=>x.w)),gh=Object.keys(G).sort((a,b)=>(parseInt(a)||0)-(parseInt(b)||0)||a.localeCompare(b)).map(g=>`<div class="${G[g].w===top&&top>0?'lead':''}"><span>第 ${esc(g)} 組</span><b>${G[g].w}</b><small>累積勝場・在線 ${G[g].on} 人</small></div>`).join('');
+    $('tG3').innerHTML=gh;$('tFinal').innerHTML=gh}
   function renderMiss(){if(!bank)return;const L=Object.entries(qs).map(([i,v])=>{const q=bank[i];if(!q)return null;const ng=v.ng||0,n=ng+(v.ok||0);if(!ng)return null;
       let top='',tc=0;if(q.t==='fill'){Object.entries(v.f||{}).forEach(([k,c])=>{if(c>tc){tc=c;top=k}})}else{[1,2,3].forEach(k=>{if((v['x'+k]||0)>tc){tc=v['x'+k];top=q.o[k-1]}})}
       return {q,ng,n,top,tc}}).filter(Boolean).sort((a,b)=>b.ng/b.n-a.ng/a.n||b.ng-a.ng).slice(0,8);
