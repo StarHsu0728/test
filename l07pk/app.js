@@ -19,9 +19,13 @@ $('mode').textContent=DB.demo?'示範模式：只能在這台電腦的多個分�
 document.title=TITLE;$('gTitle').textContent=TITLE;
 
 let ac=null;const tone=(f,d,type='sine',v=.12,f2)=>{if(!ac||!sfxOn)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}};
-const sOk=()=>{tone(660,.1,'square',.06);setTimeout(()=>tone(990,.14,'square',.06),80)},sNg=()=>tone(160,.25,'square',.06,110),sHit=()=>{tone(300,.3,'sawtooth',.12,60);tone(80,.35,'triangle',.2,40)};
-let sfxOn=ls.get('pk-sfx',true);const sWhoosh=()=>tone(900,.18,'sawtooth',.05,200),sEnd=()=>[784,659,523,392].forEach((f,i)=>setTimeout(()=>tone(f,.3,'square',.07),i*180));
-const unlock=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
+const sOk=()=>{tone(660,.1,'square',.06);setTimeout(()=>tone(990,.14,'square',.06),80)},sNg=()=>tone(160,.25,'square',.06,110),sHit=()=>snd('hit',.8,()=>{tone(300,.3,'sawtooth',.12,60);tone(80,.35,'triangle',.2,40)});
+let sfxOn=ls.get('pk-sfx',true);const sWhoosh=()=>snd('attack',.8,()=>tone(900,.18,'sawtooth',.05,200)),sEnd=()=>[784,659,523,392].forEach((f,i)=>setTimeout(()=>tone(f,.3,'square',.07),i*180));
+const SFX={},sfxLoad=()=>{['attack','hit','death','magic','shake'].forEach(n=>{if(SFX[n]!==undefined)return;SFX[n]=null;
+  fetch('sfx/'+n+'.mp3?v=1').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>ac.decodeAudioData(b,ok,no))).then(buf=>SFX[n]=buf).catch(()=>{delete SFX[n]})})};
+const snd=(n,v=.8,fb)=>{if(!ac||!sfxOn)return;const buf=SFX[n];if(!buf){fb&&fb();return}try{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;g.gain.value=v;s.connect(g).connect(ac.destination);s.start()}catch(e){}};
+const unlock=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();sfxLoad()}catch(e){}};
+document.addEventListener('pointerdown',unlock,{once:true});
 
 if(new URLSearchParams(location.search).has('t')) teacher(); else student();
 
@@ -92,6 +96,7 @@ function student(){
     $('meBuff').hidden=!st.mine.buff;
     $('bRound').textContent=`第 ${rd} 輪・擊倒需 ${hits} 次攻擊`;
     say((st.mine.buff?'逆境加成！':'')+'對手：'+opp.nm,1600);
+    snd('shake',.7);if(st.mine.buff)setTimeout(()=>snd('magic',.8),1300);
     bun.push(DB.on(base,v=>{v=v||{};const o=v[oppId]||{atk:0,en:0};
       if(st.seenOpp===null)st.seenOpp=o.atk||0;
       const newHits=(o.atk||0)-st.seenOpp;st.opp=o;
@@ -152,7 +157,7 @@ function student(){
   function finish(w){if(st.done||(meta&&meta.st==='over'))return;st.done=true;stopBot();const win=w===pid;
     const p=settle(win);
     setTimeout(()=>{sc.ko(win?1:0);sc.win(win?0:1);
-      if(win)[523,659,784].forEach((f,i)=>setTimeout(()=>tone(f,.25,'square',.07),i*160));else tone(220,.6,'triangle',.12,110);
+      snd('death',.9);setTimeout(()=>{if(win)[523,659,784].forEach((f,i)=>setTimeout(()=>tone(f,.25,'square',.07),i*160));else tone(220,.6,'triangle',.12,110)},700);
       setTimeout(async()=>{const r=await p;$('oBig').textContent=win?'勝利！':'敗北';const n=st.mine.ok+st.mine.ng;
         let t=`本場答對 ${st.mine.ok} 題、答錯 ${st.mine.ng} 題，正確率 ${n?Math.round(st.mine.ok/n*100):0}%。累計 ${r.w||0} 勝 ${r.l||0} 敗。`;
         if(r.buff&&!st.mine.buff)t+=' 下一場獲得逆境加成：生命 +20%、攻擊 +30%！';
