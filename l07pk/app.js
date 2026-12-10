@@ -180,9 +180,13 @@ function teacher(){
     const gs=r?[...new Set(Object.values(r).map(x=>x.g))].filter(Boolean).length:0;
     $('cfgSum').innerHTML=`名單：${r?`${Object.keys(r).length} 人、${gs} 組`:'未設定（不分組，學生自填姓名）'}<br>題庫：${esc(cfg.bankName)}，${b.length} 題（選擇 ${b.filter(q=>q.t!=='fill').length}、填充 ${b.filter(q=>q.t==='fill').length}）`}
   $('fRoom').onsubmit=async e=>{e.preventDefault();const c=String(1000+Math.random()*9000|0),k='rooms/'+roomKey(c);
+    $('rErr').textContent='建立中…';
+    const to=setTimeout(()=>{$('rErr').textContent='連不上資料庫（超過 10 秒）。請確認網路，或 Firebase 資料庫規則是否到期。'},10000);
+    try{
     await DB.set(k+'/meta',{st:'lobby',rd:0,mc:0,hits:+$('sHits').value,pen:$('sPen').checked,dur:+$('sTime').value,ts:Date.now()});ls.set('pk-dur',$('sTime').value);
     await DB.set(k+'/bank',cfg.bank||DEF_BANK);if(cfg.roster)await DB.set(k+'/roster',cfg.roster);
-    ls.set('pk-teacher',{code:c,day:today()});open(c)};
+    clearTimeout(to);$('rErr').textContent='';ls.set('pk-teacher',{code:c,day:today()});open(c)}
+    catch(err){clearTimeout(to);$('rErr').textContent='建立房間失敗：'+(err&&err.message||err)}};
   $('tNew').onclick=()=>{un.forEach(f=>f());rdUn.forEach(f=>f());un=[];rdUn=[];room=null;summary();show('tsetup')};
   // ---- 名單與題庫設定 ----
   $('cfgOpen').onclick=$('tCfg').onclick=()=>{$('cfg').hidden=false;$('cErr').textContent='';cfgInfo()};

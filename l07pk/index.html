@@ -225,6 +225,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     <div class="cfgsum" id="cfgSum"></div>
     <button class="btn gray" type="button" id="cfgOpen" style="width:100%;margin-bottom:10px">分組名單與題庫設定</button>
     <button class="btn" style="width:100%">建立新房間</button>
+    <p class="err" id="rErr" style="margin-top:8px"></p>
     <button class="btn gray" type="button" id="tResume" style="width:100%;margin-top:10px" hidden>回到上次的房間</button>
   </form>
 </section>
@@ -273,10 +274,11 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
 <script src="lib/firebase-app-compat.js"></script>
 <script src="lib/firebase-database-compat.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="config.js"></script>
-<script src="data.js"></script>
-<script src="scene.js"></script>
-<script src="net.js"></script>
-<script src="app.js"></script>
+<script>window.onerror=(m,u,l)=>{const e=document.getElementById("rErr");if(e)e.textContent="程式錯誤："+m+"（"+(u||"").split("/").pop()+":"+l+"）"};</script>
+<script src="config.js?v=20261210b"></script>
+<script src="data.js?v=20261210b"></script>
+<script src="scene.js?v=20261210b"></script>
+<script src="net.js?v=20261210b"></script>
+<script src="app.js?v=20261210b"></script>
 </body>
 </html>
