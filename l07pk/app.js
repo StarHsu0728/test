@@ -181,7 +181,7 @@ function teacher(){
     $('cfgSum').innerHTML=`名單：${r?`${Object.keys(r).length} 人、${gs} 組`:'未設定（不分組，學生自填姓名）'}<br>題庫：${esc(cfg.bankName)}，${b.length} 題（選擇 ${b.filter(q=>q.t!=='fill').length}、填充 ${b.filter(q=>q.t==='fill').length}）`}
   $('fRoom').onsubmit=async e=>{e.preventDefault();const c=String(1000+Math.random()*9000|0),k='rooms/'+roomKey(c);
     $('rErr').textContent='建立中…';
-    const to=setTimeout(()=>{$('rErr').textContent='連不上資料庫（超過 10 秒）。請確認網路，或 Firebase 資料庫規則是否到期。'},10000);
+    const to=setTimeout(()=>{$('rErr').textContent='連線較慢，仍在嘗試……若超過 30 秒還停在這裡，請重新整理網頁再試。'},10000);
     try{
     await DB.set(k+'/meta',{st:'lobby',rd:0,mc:0,hits:+$('sHits').value,pen:$('sPen').checked,dur:+$('sTime').value,ts:Date.now()});ls.set('pk-dur',$('sTime').value);
     await DB.set(k+'/bank',cfg.bank||DEF_BANK);if(cfg.roster)await DB.set(k+'/roster',cfg.roster);

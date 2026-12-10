@@ -246,7 +246,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
   </div>
   <div class="over2" id="tOver" hidden><div class="card px" style="text-align:center;width:min(720px,100%)"><div class="big">時間到！</div><div class="g3" id="tFinal"></div><p class="small">可以按「+1 分／+3 分」繼續比賽，或關閉這個視窗查看排行榜。</p><button class="btn" id="tOverClose">關閉</button></div></div>
   <div class="tgrid">
-    <div class="panel px"><h3 id="tMhd">對戰中</h3><div class="matches" id="tMatches"><p class="small">學生加入後，按「全班重新配對」開始第一輪。</p></div></div>
+    <div class="panel px"><h3 id="tMhd">對戰中</h3><div class="matches" id="tMatches"><p class="small">學生加入後，按上方「開始配對」開始第一輪。</p></div></div>
     <div style="display:grid;gap:12px;align-content:start">
       <div class="panel px" style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center"><div class="qr" id="tQr"></div><div><b>學生加入方式</b><p class="small" style="margin:4px 0">掃 QR 碼或開啟網址，輸入房號 <b id="tCode2"></b>、座號、姓名。</p><div class="url" id="tUrl"></div></div></div>
             <div class="panel px"><h3>排行榜 <span class="small" id="tCount"></span></h3><div class="scroll" style="max-height:46vh;overflow:auto"><table><thead><tr><th>#</th><th>同學</th><th>組</th><th>級</th><th class="r">勝</th><th class="r">敗</th><th class="r">正確率</th></tr></thead><tbody id="tRank"></tbody></table></div></div>
@@ -275,10 +275,10 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
 <script src="lib/firebase-database-compat.js"></script>
 <script src="lib/qrcode.js"></script>
 <script>window.onerror=(m,u,l)=>{const e=document.getElementById("rErr");if(e)e.textContent="程式錯誤："+m+"（"+(u||"").split("/").pop()+":"+l+"）"};</script>
-<script src="config.js?v=20261210b"></script>
-<script src="data.js?v=20261210b"></script>
-<script src="scene.js?v=20261210b"></script>
-<script src="net.js?v=20261210b"></script>
-<script src="app.js?v=20261210b"></script>
+<script src="config.js?v=20261210c"></script>
+<script src="data.js?v=20261210c"></script>
+<script src="scene.js?v=20261210c"></script>
+<script src="net.js?v=20261210c"></script>
+<script src="app.js?v=20261210c"></script>
 </body>
 </html>
