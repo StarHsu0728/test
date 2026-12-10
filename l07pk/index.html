@@ -31,9 +31,9 @@ label{display:grid;gap:4px;font-size:15px;color:#c9cbe0}
 input,select{font-size:18px;padding:8px 10px;border:3px solid #0d0f22;border-radius:4px;background:#f5f1e6;color:#1a1a2a;min-height:48px;width:100%}
 .row{display:grid;grid-template-columns:1fr 1fr 2fr;gap:10px;margin-bottom:12px}
 .heroes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0 16px}
-.hero{background:var(--panel2);border:3px solid #0d0f22;border-radius:4px;padding:8px 4px;color:var(--ink);display:grid;justify-items:center;gap:4px;font-size:14px}
-.hero canvas{width:56px;height:56px;image-rendering:pixelated;border:2px solid #0d0f22}
-.hero.sel{background:#4a4f8a;box-shadow:0 0 0 3px var(--gold)}
+.hero-pick{background:var(--panel2);border:3px solid #0d0f22;border-radius:4px;padding:8px 4px;color:var(--ink);display:grid;justify-items:center;gap:4px;font-size:14px}
+.hero-pick img{width:64px;height:64px;border:2px solid #0d0f22}
+.hero-pick.sel{background:#4a4f8a;box-shadow:0 0 0 3px var(--gold)}
 .err{color:#ffb0a0;min-height:1.4em;margin:6px 0 0}
 .mode{position:fixed;left:8px;bottom:6px;font-size:12px;color:#20243a;opacity:.7;z-index:20}
 /* 戰鬥 */
@@ -41,11 +41,29 @@ input,select{font-size:18px;padding:8px 10px;border:3px solid #0d0f22;border-rad
 .side{display:flex;flex-direction:column;min-height:0;overflow:auto;background:#1a1d38;border-left:3px solid #0d0f22}
 .side .qbox{flex:1}
 .arena{position:relative;overflow:hidden}
-.arena .px3d{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;z-index:1}
-.arena .cloud{z-index:0}
+.arena{background:#9db6d2}
+.stage{position:absolute;z-index:1}
+.stage .field{position:absolute;inset:0;width:100%;height:100%;image-rendering:auto}
+.hero{position:absolute}.hero img{width:100%;height:100%;display:block;image-rendering:auto;filter:drop-shadow(0 6px 3px #0005)}
+.hero.hurt img{filter:brightness(1.6) sepia(1) saturate(5) hue-rotate(-30deg)}
+.hero.buff img{filter:drop-shadow(0 0 6px #ffb020) drop-shadow(0 0 14px #ff6a00)}
+.tile{position:absolute;width:12%;height:6%;transform:translate(-50%,-50%) ;border-radius:2px;z-index:1}
+.tile::before{content:"";position:absolute;inset:0;transform:rotate(45deg) scale(.72);transform-origin:center}
+.tile{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);animation:tg 1.6s ease-in-out infinite alternate}
+.t0{background:radial-gradient(#9cff9c,#2ccf4a);box-shadow:0 0 0 3px #fff}.t1{background:radial-gradient(#ffb0a0,#e0392b)}
+@keyframes tg{from{opacity:.55}to{opacity:.9}}
+.slash{position:absolute;z-index:6;pointer-events:none;background:linear-gradient(135deg,transparent 42%,#fff 48%,#fff6b0 50%,transparent 56%);animation:sl .4s ease-out forwards}
+.slash.r{background:linear-gradient(45deg,transparent 42%,#fff 48%,#fff6b0 50%,transparent 56%)}
+@keyframes sl{from{opacity:0;transform:scale(.6)}30%{opacity:1}to{opacity:0;transform:scale(1.2)}}
+.buffb{display:inline-block;background:linear-gradient(#ffb347,#e0602a);color:#fff;font-size:12px;font-weight:900;padding:1px 6px;border-radius:3px;margin-left:6px;vertical-align:middle;text-shadow:1px 1px 0 #7a2a00}
+.buffb[hidden]{display:none}
+.grp{display:inline-block;font-size:12px;background:#0d0f22;color:var(--gold);padding:0 6px;border-radius:3px;margin-left:6px;vertical-align:middle}
+.fill{display:grid;grid-template-columns:1fr auto;gap:8px}.fill[hidden],.opts[hidden]{display:none}
+.fill input{font-size:24px;min-height:58px}
+.ans{margin-top:8px;font-size:18px;color:#1f8a46;font-weight:900}
 .cloud{position:absolute;background:#33406e;opacity:.55;box-shadow:12px -8px 0 #33406e,24px 0 0 #33406e;width:28px;height:16px}
 .tag{position:absolute;z-index:3;display:flex;align-items:center;gap:4px;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap}
-.tag canvas{width:30px;height:30px;image-rendering:pixelated;border:2px solid #0d0f22;transform:rotate(45deg) scale(.82);background:#fff}
+.tag img{width:30px;height:30px;border:2px solid #0d0f22;transform:rotate(45deg) scale(.82);background:#fff;object-fit:cover}
 .tag .bar{width:76px;height:10px;background:#0d0f22;border:2px solid #0d0f22}
 .tag .bar i{display:block;height:100%;background:var(--hp);transition:width .4s}
 .tag.foe .bar i{background:var(--red)}
@@ -57,7 +75,7 @@ input,select{font-size:18px;padding:8px 10px;border:3px solid #0d0f22;border-rad
 .round{position:absolute;z-index:3;left:10px;top:8px;font-size:14px;background:#0d0f22aa;padding:2px 10px;border-radius:3px}
 .status{display:grid;grid-template-columns:1fr;gap:8px;padding:8px 8px 0}
 .me{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;padding:8px 12px}
-.me canvas{width:64px;height:64px;image-rendering:pixelated;border:3px solid #0d0f22}
+.me img{width:64px;height:64px;border:3px solid #0d0f22}
 .nm{font-weight:900;font-size:20px;line-height:1.1}
 .st{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center;font-size:14px}
 .st .lb{color:#ffe08a;font-weight:900}
@@ -67,7 +85,7 @@ input,select{font-size:18px;padding:8px 10px;border:3px solid #0d0f22;border-rad
 .qi i.on{background:linear-gradient(#a8e4ff,var(--mp));box-shadow:0 0 8px var(--mp)}
 .num{font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
 .foebox{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;padding:8px 12px}
-.foebox canvas{width:42px;height:42px;image-rendering:pixelated;border:3px solid #0d0f22}
+.foebox img{width:44px;height:44px;border:3px solid #0d0f22}
 .foebox .gauge i{background:linear-gradient(#ff9a80,var(--red))}
 .foebox .nm{font-size:16px}
 .off{color:#ffb0a0;font-size:12px}
@@ -111,8 +129,17 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
 .miss li{margin:4px 0}
 .small{font-size:13px;color:#c9cbe0}
 @media(max-width:820px){.tgrid{grid-template-columns:1fr}}
+.dlg{position:fixed;inset:0;background:#0d0f22cc;display:grid;place-items:center;padding:16px;z-index:30;overflow:auto}.dlg[hidden]{display:none}
+.h3{color:var(--gold);margin:14px 0 4px;font-size:18px}
+.frow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.frow input[type=file]{flex:1;min-width:200px;font-size:15px;min-height:44px;background:#f5f1e6}
+textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border-radius:4px;padding:8px;background:#f5f1e6;color:#1a1a2a}
+.cfgsum{font-size:14px;color:#c9cbe0;margin-bottom:8px;line-height:1.6}
+.gsc{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}
+.gsc div{background:var(--panel2);border:2px solid #0d0f22;border-radius:4px;padding:6px 10px;text-align:center}
+.gsc b{display:block;font-size:28px;color:var(--gold);line-height:1.1}
 @media(orientation:portrait) and (max-width:1000px){#battle{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}.side{border-left:0;border-top:3px solid #0d0f22;max-height:58dvh}.status{grid-template-columns:1fr 1fr}.opts{grid-template-columns:1fr 1fr}}
-@media(max-width:640px){.row{grid-template-columns:1fr 1fr}.row label:last-child{grid-column:1/-1}.heroes{grid-template-columns:repeat(2,1fr)}.opts{grid-template-columns:1fr}.status{grid-template-columns:1fr}.foebox{width:auto}.me canvas{width:48px;height:48px}}
+@media(max-width:640px){.row{grid-template-columns:1fr 1fr}.row label:last-child{grid-column:1/-1}.heroes{grid-template-columns:repeat(2,1fr)}.opts{grid-template-columns:1fr}.status{grid-template-columns:1fr}.foebox{width:auto}.me img{width:48px;height:48px}}
 @media(prefers-reduced-motion:reduce){.pop{animation-duration:.01s}}
 </style>
 </head>
@@ -125,7 +152,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
     <div class="row">
       <label>房號<input id="jCode" inputmode="numeric" maxlength="4" pattern="\d{4}" required autocomplete="off"></label>
       <label>座號<input id="jSeat" inputmode="numeric" maxlength="2" required autocomplete="off"></label>
-      <label>姓名<input id="jName" maxlength="6" required autocomplete="off"></label>
+      <label>姓名<input id="jName" maxlength="6" autocomplete="off" placeholder="名單有就免填"></label>
     </div>
     <div class="sub" style="margin:0">選擇你的武將</div>
     <div class="heroes" id="jHeroes"></div>
@@ -136,8 +163,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
 <!-- 學生：等待 -->
 <section class="scr center" id="wait">
   <div class="card px" style="text-align:center">
-    <canvas id="wPor" style="width:96px;height:96px;image-rendering:pixelated;border:3px solid #0d0f22"></canvas>
-    <h1 id="wName" style="margin-top:8px"></h1>
+    <img id="wPor" style="width:96px;height:96px;border:3px solid #0d0f22" alt="">
+    <h1 id="wName" style="margin-top:8px"></h1><p class="sub" id="wGrp"></p>
     <p class="sub" id="wMsg">已加入房間，等待老師配對對手……</p>
     <p class="small" id="wStat"></p>
     <button class="btn gray" id="wLeave">換房號或換人</button>
@@ -146,21 +173,21 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
 <!-- 學生：戰鬥 -->
 <section class="scr" id="battle">
   <div class="arena" id="arena">
-    <div class="cloud" style="left:12%;top:10%"></div><div class="cloud" style="left:62%;top:6%;transform:scale(1.4)"></div><div class="cloud" style="left:84%;top:22%"></div>
-    <div class="tag" id="tag0"><canvas></canvas><div class="bar"><i></i></div><b></b></div>
-    <div class="tag foe" id="tag1"><canvas></canvas><div class="bar"><i></i></div><b></b></div>
+    
+    <div class="tag" id="tag0"><img alt=""><div class="bar"><i></i></div><b></b></div>
+    <div class="tag foe" id="tag1"><img alt=""><div class="bar"><i></i></div><b></b></div>
     <div class="banner" id="banner"></div><div class="round" id="bRound"></div>
     <div class="over" id="bOver" hidden><div class="card px"><div class="big" id="oBig"></div><p id="oTxt"></p><p class="small">等老師幫你配對下一位對手……</p></div></div>
   </div>
   <div class="side">
   <div class="status">
-    <div class="me px"><canvas id="mePor"></canvas><div><div class="nm" id="meName"></div>
+    <div class="me px"><img id="mePor" alt=""><div><div class="nm"><span id="meName"></span><span class="buffb" id="meBuff" hidden>逆境加成 HP+20% 攻+30%</span></div>
       <div class="st"><span class="lb">HP</span><div class="gauge"><i id="meHp"></i></div><span class="num" id="meHpN"></span>
       <span class="lb">氣</span><div class="qi" id="meQi"><i></i><i></i><i></i></div><span class="small">集滿出招</span></div></div></div>
-    <div class="foebox px"><canvas id="foePor"></canvas><div><div class="nm" id="foeName"></div><div class="gauge"><i id="foeHp"></i></div>
+    <div class="foebox px"><img id="foePor" alt=""><div><div class="nm"><span id="foeName"></span><span class="buffb" id="foeBuff" hidden>逆境加成</span></div><div class="gauge"><i id="foeHp"></i></div>
       <div class="st" style="margin-top:3px"><span class="num" id="foeHpN"></span><div class="qi" id="foeQi"><i></i><i></i><i></i></div><span class="off" id="foeOff"></span></div></div></div>
   </div>
-  <div class="qbox" id="qbox"><div class="kind" id="qKind"></div><div class="msg" id="qMsg"></div><div class="stem" id="qStem"></div><div class="opts" id="qOpts"></div></div>
+  <div class="qbox" id="qbox"><div class="kind" id="qKind"></div><div class="msg" id="qMsg"></div><div class="stem" id="qStem"></div><div class="opts" id="qOpts"></div><form class="fill" id="qFill" hidden><input id="qIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="在這裡輸入答案"><button class="btn">送出</button></form><div class="ans" id="qAns"></div></div>
   </div>
 </section>
 <!-- 教師 -->
@@ -168,11 +195,13 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
   <form class="card px" id="fRoom">
     <h1>教師開房</h1>
     <p class="sub" id="tTitle"></p>
-    <div class="row" style="grid-template-columns:1fr 1fr">
+    <div class="row" style="grid-template-columns:1fr">
       <label>擊倒對手需攻擊<select id="sHits"><option value="3">3 次（快）</option><option value="4" selected>4 次（標準）</option><option value="5">5 次（長）</option></select></label>
-      <label>題庫範圍<select id="sPool"><option value="all">全部 50 題</option><option value="snd">只考國字注音</option><option value="mean">只考注釋</option></select></label>
+
     </div>
     <label style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><input type="checkbox" id="sPen" checked style="width:24px;min-height:24px">答錯扣一格氣</label>
+    <div class="cfgsum" id="cfgSum"></div>
+    <button class="btn gray" type="button" id="cfgOpen" style="width:100%;margin-bottom:10px">分組名單與題庫設定</button>
     <button class="btn" style="width:100%">建立新房間</button>
     <button class="btn gray" type="button" id="tResume" style="width:100%;margin-top:10px" hidden>回到上次的房間</button>
   </form>
@@ -183,22 +212,37 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
     <span>房號</span><span class="code" id="tCode">----</span>
     <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="tAuto" checked style="width:22px;min-height:22px">自動幫空閒同學配對</label>
     <button class="btn" id="tPair">全班重新配對</button>
+    <button class="btn gray" id="tCfg">名單／題庫</button>
     <button class="btn gray" id="tNew">開新房間</button>
   </div>
   <div class="tgrid">
     <div class="panel px"><h3 id="tMhd">對戰中</h3><div class="matches" id="tMatches"><p class="small">學生加入後，按「全班重新配對」開始第一輪。</p></div></div>
     <div style="display:grid;gap:12px;align-content:start">
       <div class="panel px" style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center"><div class="qr" id="tQr"></div><div><b>學生加入方式</b><p class="small" style="margin:4px 0">掃 QR 碼或開啟網址，輸入房號 <b id="tCode2"></b>、座號、姓名。</p><div class="url" id="tUrl"></div></div></div>
-      <div class="panel px"><h3>排行榜 <span class="small" id="tCount"></span></h3><table><thead><tr><th>#</th><th>同學</th><th class="r">勝</th><th class="r">答對</th><th class="r">答錯</th><th class="r">正確率</th></tr></thead><tbody id="tRank"></tbody></table></div>
+      <div class="panel px"><h3>各組戰績</h3><div class="gsc" id="tGroups"></div></div>
+      <div class="panel px"><h3>排行榜 <span class="small" id="tCount"></span></h3><div class="scroll" style="max-height:46vh;overflow:auto"><table><thead><tr><th>#</th><th>同學</th><th>組</th><th>級</th><th class="r">勝</th><th class="r">敗</th><th class="r">正確率</th></tr></thead><tbody id="tRank"></tbody></table></div></div>
       <div class="panel px"><h3>全班最常答錯</h3><ol class="miss" id="tMiss"><li class="small">還沒有作答紀錄。</li></ol></div>
     </div>
   </div>
 </section>
+<div class="dlg" id="cfg" hidden><div class="card px" style="width:min(760px,100%)">
+  <h1 style="font-size:28px">分組名單與題庫</h1>
+  <h3 class="h3">① 分組名單</h3>
+  <p class="small">欄位：座號、姓名、組別、等級（A／B／C）。可上傳 Excel／CSV，或直接從 Excel 複製貼上。同組的同學不會互相對戰。</p>
+  <div class="frow"><input type="file" id="rFile" accept=".xlsx,.xls,.csv"><button class="btn gray" type="button" id="rTpl">下載名單範本</button><button class="btn gray" type="button" id="rClr">清除名單</button></div>
+  <textarea id="rText" rows="5" placeholder="1	王小明	1	A&#10;2	李小華	2	B"></textarea>
+  <p class="small" id="rInfo"></p>
+  <h3 class="h3">② 題庫</h3>
+  <p class="small">欄位：題型（選擇／填充）、題目、正確答案、誘答1、誘答2、誘答3。填充題只填正確答案，多個可接受答案用「／」隔開。題目中用「」框起的字會標成重點色。</p>
+  <div class="frow"><input type="file" id="bFile" accept=".xlsx,.xls,.csv"><button class="btn gray" type="button" id="bTpl">下載題庫範本（含第七課題目）</button><button class="btn gray" type="button" id="bDef">改回第七課題庫</button></div>
+  <p class="small" id="bInfo"></p>
+  <p class="err" id="cErr"></p>
+  <div class="frow" style="justify-content:flex-end"><button class="btn" type="button" id="cOk">完成</button></div>
+</div></div>
 <div class="mode" id="mode"></div>
 
 <script src="lib/firebase-app-compat.js"></script>
 <script src="lib/firebase-database-compat.js"></script>
-<script src="lib/three.min.js"></script>
 <script src="lib/qrcode.js"></script>
 <script src="config.js"></script>
 <script src="data.js"></script>
