@@ -49,14 +49,14 @@ function student(){
     if(ro&&!r)return $('jErr').textContent='名單裡沒有這個座號，請確認或請老師幫忙。';
     if(!nm)return $('jErr').textContent='請輸入姓名。';
     const pk='pk-pid-'+code+today()+'-'+seat;pid=ls.get(pk,null)||('p'+seat.padStart(2,'0')+Math.random().toString(36).slice(2,7));ls.set(pk,pid);
-    me={nm,seat:+seat,hero,on:true,g:r?r.g:'',lv:r?r.lv:''};ls.set('pk-me',{seat,nm:r?'':nm,code});ls.set('pk-hero',hero);
+    me={nm,seat:+seat,hero,on:true,k:r?(r.k||''):'',g:r?r.g:'',lv:r?r.lv:''};ls.set('pk-me',{seat,nm:r?'':nm,code});ls.set('pk-hero',hero);
     await DB.update(room+'/pl/'+pid,me);DB.onDis(room+'/pl/'+pid+'/on',false);
     $('jErr').textContent='';enterRoom();
   };
   $('wLeave').onclick=()=>{un.forEach(f=>f());un=[];if(room&&pid)DB.set(room+'/pl/'+pid+'/on',false);show('join')};
   function enterRoom(){
     show('wait');drawPortrait($('wPor'),HEROES[hero]);$('wName').textContent=me.nm;
-    $('wGrp').textContent=me.g?`第 ${me.g} 組・${me.lv||'-'} 級`:'';
+    $('wGrp').textContent=[me.k?kName(me.k):'',me.g?`第 ${me.g} 組`:'',me.lv?me.lv+' 級':''].filter(Boolean).join('・');
     un.push(DB.on(room+'/bank',b=>{bank=Array.isArray(b)&&b.length?b:DEF_BANK;if(st)st.deck=[]}));
     un.push(DB.on(room+'/meta',m=>{if(!m)return;const ch=!meta||meta.rd!==m.rd,wasOver=meta&&meta.st==='over';meta=m;
       if(m.st==='over'&&!wasOver)timeUp();else if(m.st!=='over'&&wasOver)resume();if(ch&&m.st!=='over')watchRound()}));
@@ -172,6 +172,8 @@ function student(){
   function stopBot(){clearInterval(botT);botT=null}
 }
 
+const SAME_K_OK=false;
+const kName=k=>k?(/^\d+$/.test(k)?`第 ${k} 國`:(/國$/.test(k)?k:k+'國')):'';
 // ================= 教師 =================
 function teacher(){
   let room=null,code=null,meta=null,pl={},mt={},bt={},res={},qs={},bank=null,un=[],rdUn=[],idleSince=null,mcL=0,lastW=0;
@@ -182,8 +184,8 @@ function teacher(){
   $('tTitle').textContent=TITLE;
   show('tsetup');summary();$('sTime').value=ls.get('pk-dur','15');
   function summary(){const r=cfg.roster,b=cfg.bank||DEF_BANK;
-    const gs=r?[...new Set(Object.values(r).map(x=>x.g))].filter(Boolean).length:0;
-    $('cfgSum').innerHTML=`名單：${r?`${Object.keys(r).length} 人、${gs} 組`:'未設定（不分組，學生自填姓名）'}<br>題庫：${esc(cfg.bankName)}，${b.length} 題（選擇 ${b.filter(q=>q.t!=='fill').length}、填充 ${b.filter(q=>q.t==='fill').length}）`}
+    const gs=r?[...new Set(Object.values(r).map(x=>x.g))].filter(Boolean).length:0,ks=r?[...new Set(Object.values(r).map(x=>x.k))].filter(Boolean).length:0;
+    $('cfgSum').innerHTML=`名單：${r?`${Object.keys(r).length} 人、${ks?ks+' 國、':''}${gs} 組`:'未設定（不分組，學生自填姓名）'}<br>題庫：${esc(cfg.bankName)}，${b.length} 題（選擇 ${b.filter(q=>q.t!=='fill').length}、填充 ${b.filter(q=>q.t==='fill').length}）`}
   $('fRoom').onsubmit=async e=>{e.preventDefault();const c=String(1000+Math.random()*9000|0),k='rooms/'+roomKey(c);
     $('rErr').textContent='建立中…';
     const to=setTimeout(()=>{$('rErr').textContent='連線較慢，仍在嘗試……若超過 30 秒還停在這裡，請重新整理網頁再試。'},10000);
@@ -195,20 +197,25 @@ function teacher(){
   $('tNew').onclick=()=>{un.forEach(f=>f());rdUn.forEach(f=>f());un=[];rdUn=[];room=null;summary();show('tsetup')};
   // ---- 名單與題庫設定 ----
   $('cfgOpen').onclick=$('tCfg').onclick=()=>{$('cfg').hidden=false;$('cErr').textContent='';cfgInfo()};
-  function cfgInfo(){const r=cfg.roster;$('rText').value=r?Object.entries(r).sort((a,b)=>a[0]-b[0]).map(([s,x])=>[s,x.nm,x.g,x.lv].join('\t')).join('\n'):'';
+  function cfgInfo(){const r=cfg.roster;$('rText').value=r?Object.entries(r).sort((a,b)=>a[0]-b[0]).map(([s,x])=>[s,x.nm,x.k||'',x.g,x.lv].join('\t')).join('\n'):'';
     $('rInfo').textContent=r?`目前 ${Object.keys(r).length} 人。`+groupsText(r):'尚未設定名單。';
     const b=cfg.bank||DEF_BANK;$('bInfo').textContent=`目前題庫：${cfg.bankName}，${b.length} 題（選擇 ${b.filter(q=>q.t!=='fill').length}、填充 ${b.filter(q=>q.t==='fill').length}）。`}
-  function groupsText(r){const g={};Object.values(r).forEach(x=>{const k=(x.g||'?')+'組';g[k]=g[k]||{A:0,B:0,C:0,n:0};g[k].n++;if(g[k][x.lv]!==undefined)g[k][x.lv]++});
+  function groupsText(r){const g={};Object.values(r).forEach(x=>{const k=(x.k?kName(x.k):'')+(x.g||'?')+'組';g[k]=g[k]||{A:0,B:0,C:0,n:0};g[k].n++;if(g[k][x.lv]!==undefined)g[k][x.lv]++});
     return Object.entries(g).map(([k,v])=>`${k} ${v.n} 人（A${v.A}／B${v.B}／C${v.C}）`).join('、')}
   const readFile=f=>new Promise((ok,no)=>{if(!window.XLSX)return no('讀取工具還在載入，請幾秒後再試。');const rd=new FileReader();
     rd.onload=()=>{try{const u8=new Uint8Array(rd.result);let wb;
       if(/\.csv$/i.test(f.name)){let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(u8)}catch(e){t=new TextDecoder('big5').decode(u8)}wb=XLSX.read(t.replace(/^\uFEFF/,''),{type:'string'})}
       else wb=XLSX.read(u8,{type:'array'});ok(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:false}))}catch(e){no('檔案讀不出來，請確認是 Excel 或 CSV。')}};rd.readAsArrayBuffer(f)});
   const isHead=row=>/座號|姓名|題型|題目|答案/.test(row.join(''));
-  function parseRoster(rows){const out={},bad=[];rows.filter(r=>r.some(c=>String(c).trim())).forEach((r,i)=>{if(i===0&&isHead(r))return;
-      const [s,nm,g,lv]=r.map(c=>String(c).trim());const seat=String(parseInt(s));if(!seat||seat==='NaN'||!nm){bad.push(i+1);return}
+  function parseRoster(rows){const out={},bad=[];rows=rows.filter(r=>r.some(c=>String(c).trim()));
+    let col={s:0,nm:1,g:2,lv:3,k:-1};
+    if(rows.length&&isHead(rows[0])){const h=rows[0].map(c=>String(c).trim()),f=re=>h.findIndex(x=>re.test(x));
+      col={s:f(/座號/),nm:f(/姓名/),k:f(/國/),g:f(/組/),lv:f(/等級|級/)};if(col.s<0)col.s=0;if(col.nm<0)col.nm=1}
+    else if(rows.length&&rows[0].filter(c=>String(c).trim()).length>=5)col={s:0,nm:1,k:2,g:3,lv:4};
+    rows.forEach((r,i)=>{if(i===0&&isHead(r))return;const v=j=>j>=0?String(r[j]??'').trim():'';
+      const s=v(col.s),nm=v(col.nm),g=v(col.g),lv=v(col.lv),kk=v(col.k);const seat=String(parseInt(s));if(!seat||seat==='NaN'||!nm){bad.push(i+1);return}
       const L=(lv||'').toUpperCase().replace(/[ＡＢＣ]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248));
-      out[seat]={nm:nm.slice(0,8),g:String(g||'').replace(/^第|組$/g,''),lv:LV.includes(L)?L:''}});
+      out[seat]={nm:nm.slice(0,8),k:kk.replace(/^第\s*|\s*國$/g,'')||'',g:String(g||'').replace(/^第|組$/g,''),lv:LV.includes(L)?L:''};if(!out[seat].k)delete out[seat].k});
     if(bad.length)throw `第 ${bad.slice(0,5).join('、')} 行少了座號或姓名。`;if(!Object.keys(out).length)throw '名單是空的。';return out}
   function parseBank(rows){const out=[],bad=[];rows.filter(r=>r.some(c=>String(c).trim())).forEach((r,i)=>{if(i===0&&isHead(r))return;
       const [t,s,a,...o]=r.map(c=>String(c).trim());const fill=/填/.test(t);const dis=o.filter(Boolean).slice(0,3);
@@ -219,13 +226,13 @@ function teacher(){
   $('rText').onchange=()=>{const t=$('rText').value.trim();if(!t)return;try{setRoster(parseRoster(t.split(/\n/).map(l=>l.split(/\t|,|，/))))}catch(x){$('cErr').textContent=x}};
   $('rClr').onclick=()=>{cfg.roster=null;ls.set('pk-roster',null);if(room)DB.set(room+'/roster',null);cfgInfo();summary()};
   function setRoster(r){cfg.roster=r;ls.set('pk-roster',r);$('cErr').textContent='名單已更新。';if(room)DB.set(room+'/roster',r);
-    if(room)Object.entries(pl).forEach(([k,p])=>{const x=r[p.seat];if(x)DB.update(room+'/pl/'+k,{g:x.g,lv:x.lv,nm:x.nm})});cfgInfo();summary()}
+    if(room)Object.entries(pl).forEach(([k,p])=>{const x=r[p.seat];if(x)DB.update(room+'/pl/'+k,{k:x.k||'',g:x.g,lv:x.lv,nm:x.nm})});cfgInfo();summary()}
   $('bFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const b=parseBank(await readFile(f));setBank(b,f.name.replace(/\.\w+$/,''));$('cErr').textContent='題庫已更新。'}catch(x){$('cErr').textContent=x}e.target.value=''};
   $('bDef').onclick=()=>setBank(null,BANK_NAME);
   function setBank(b,name){cfg.bank=b;cfg.bankName=name;ls.set('pk-bank',b);ls.set('pk-bankname',name);$('cErr').textContent='';
     if(room){DB.set(room+'/bank',b||DEF_BANK);DB.set(room+'/qs',null)}cfgInfo();summary()}
   const dl=(rows,name)=>{if(!window.XLSX)return $('cErr').textContent='工具還在載入，請幾秒後再試。';const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'工作表1');XLSX.writeFile(wb,name)};
-  $('rTpl').onclick=()=>dl([['座號','姓名','組別','等級'],[1,'王小明',1,'A'],[2,'李小華',2,'A'],[3,'張大同',3,'A'],[4,'陳美玲',1,'B']],'分組名單範本.xlsx');
+  $('rTpl').onclick=()=>dl([['座號','姓名','國','組別','等級'],[1,'王小明','魏',1,'A'],[2,'李小華','蜀',3,'A'],[3,'張大同','吳',5,'A'],[4,'陳美玲','魏',2,'B'],[5,'林志強','蜀',4,'B']],'分組名單範本.xlsx');
   $('bTpl').onclick=()=>dl([['題型','題目','正確答案','誘答1','誘答2','誘答3'],['填充','「駢」文的注音','ㄆㄧㄢˊ'],['填充','聰「ㄏㄨㄟˋ」的國字','慧'],
     ...DEF_BANK.map(q=>['選擇',q.s,q.a,...q.o])],'題庫範本_第七課.xlsx');
   $('cOk').onclick=()=>{$('cfg').hidden=true};
@@ -246,7 +253,8 @@ function teacher(){
     rdUn.push(DB.on(room+'/res/'+meta.rd,v=>{res=v||{};render()}))}
   const nm=id=>id==='bot'?'電腦武將':(pl[id]?`${pl[id].seat}號 ${pl[id].nm}`:'?');
   function busyIds(){const s=new Set();Object.entries(mt).forEach(([k,m])=>{if(!res[k]){s.add(m.a);s.add(m.b)}});return s}
-  const canFight=(a,b)=>{const ga=pl[a]&&pl[a].g,gb=pl[b]&&pl[b].g;return !ga||!gb||ga!==gb};
+  const camp=id=>{const p=pl[id];if(!p)return '';return SAME_K_OK?(p.k||'')+'/'+(p.g||''):(p.k||p.g||'')};
+  const canFight=(a,b)=>{const ga=camp(a),gb=camp(b);return !ga||!gb||ga==='/'||ga!==gb};
   function lastOpp(){const p={};Object.keys(mt).sort().forEach(k=>{p[mt[k].a]=mt[k].b;p[mt[k].b]=mt[k].a});return p}
   // 配對：mode='level' 跨組同級；mode='wins' 跨組、勝場數相近
   function pairs(ids,mode,strict){const prevO=lastOpp(),P=id=>pl[id]||{};
@@ -303,15 +311,17 @@ function teacher(){
     $('tMhd').textContent=meta.rd?`第 ${meta.rd} 輪・對戰中 ${live.length} 組・已完成 ${done.length} 場`:'對戰中';
     if(meta.rd)$('tMatches').innerHTML=[...live,...done.slice(0,12)].map(k=>{const m=mt[k],b=bt[k]||{},w=res[k];
       const side=(id,o)=>{const me=b[id]||{},op=b[o]||{},mx=me.buff?120:100,hp=Math.max(0,mx-(op.atk||0)*dmg*(op.buff?1.3:1));
-        const g=pl[id]&&pl[id].g?`<span class="grp">${esc(pl[id].g)}組${esc(pl[id].lv||'')}</span>`:'';
+        const g=pl[id]&&(pl[id].g||pl[id].k)?`<span class="grp">${esc(pl[id].k?kName(pl[id].k)+' ':'')}${esc(pl[id].g?pl[id].g+'組':'')}${esc(pl[id].lv||'')}</span>`:'';
         return `<div class="side"><span>${w===id?'<span class="w">勝 </span>':''}${esc(nm(id))}${g}${me.buff?'<span class="buffb">加成</span>':''}</span><div class="gauge"><i style="width:${hp/mx*100}%"></i></div></div>`};
       return `<div class="mt ${w?'done':''}">${side(m.a,m.b)}${side(m.b,m.a)}</div>`}).join('')||'<p class="small">目前沒有對戰。</p>';
     const rows=Object.entries(pl).map(([k,p])=>({k,...p,n:(p.ok||0)+(p.ng||0)})).sort((x,y)=>(y.w||0)-(x.w||0)||(y.ok||0)-(x.ok||0)||x.seat-y.seat);
     $('tCount').textContent=`（在線 ${rows.filter(r=>r.on).length}／共 ${rows.length} 人）`;
-    $('tRank').innerHTML=rows.map((r,i)=>`<tr><td>${i+1}</td><td><span class="dot ${r.on?'':'no'}"></span>${esc(r.seat)}號 ${esc(r.nm)}${r.buff?'<span class="buffb">加成</span>':''}</td><td>${esc(r.g||'')}</td><td>${esc(r.lv||'')}</td><td class="r">${r.w||0}</td><td class="r">${r.l||0}</td><td class="r">${r.n?Math.round((r.ok||0)/r.n*100)+'%':'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="small">等待同學加入……</td></tr>';
-    const G={};const rg=cfg.roster?Object.values(cfg.roster).map(x=>x.g).filter(Boolean):[];(rg.length?rg:['1','2','3']).forEach(g=>G[g]=G[g]||{w:0,n:0,on:0});
-    rows.forEach(r=>{if(!r.g)return;G[r.g]=G[r.g]||{w:0,n:0,on:0};G[r.g].w+=r.w||0;G[r.g].n++;if(r.on)G[r.g].on++});
-    const top=Math.max(...Object.values(G).map(x=>x.w)),gh=Object.keys(G).sort((a,b)=>(parseInt(a)||0)-(parseInt(b)||0)||a.localeCompare(b)).map(g=>`<div class="${G[g].w===top&&top>0?'lead':''}"><span>第 ${esc(g)} 組</span><b>${G[g].w}</b><small>累積勝場・在線 ${G[g].on} 人</small></div>`).join('');
+    $('tRank').innerHTML=rows.map((r,i)=>`<tr><td>${i+1}</td><td><span class="dot ${r.on?'':'no'}"></span>${esc(r.seat)}號 ${esc(r.nm)}${r.buff?'<span class="buffb">加成</span>':''}</td><td>${esc([r.k,r.g].filter(Boolean).join('-'))}</td><td>${esc(r.lv||'')}</td><td class="r">${r.w||0}</td><td class="r">${r.l||0}</td><td class="r">${r.n?Math.round((r.ok||0)/r.n*100)+'%':'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="small">等待同學加入……</td></tr>';
+    const useK=(cfg.roster&&Object.values(cfg.roster).some(x=>x.k))||rows.some(r=>r.k),key=r=>useK?r.k:r.g,lab=g=>useK?kName(g):`第 ${g} 組`;
+    const G={};const rg=cfg.roster?Object.values(cfg.roster).map(key).filter(Boolean):[];(rg.length?rg:['1','2','3']).forEach(g=>G[g]=G[g]||{w:0,l:0,n:0,on:0});
+    rows.forEach(r=>{const g=key(r);if(!g)return;G[g]=G[g]||{w:0,l:0,n:0,on:0};G[g].w+=r.w||0;G[g].l+=r.l||0;G[g].n++;if(r.on)G[g].on++});
+    const order=Object.keys(G);if(!useK)order.sort((a,b)=>(parseInt(a)||0)-(parseInt(b)||0)||a.localeCompare(b));
+    const top=Math.max(...Object.values(G).map(x=>x.w)),gh=order.map(g=>`<div class="${G[g].w===top&&top>0?'lead':''}"><span>${esc(lab(g))}</span><b>${G[g].w}<i> 勝</i></b><small>${G[g].l} 敗・在線 ${G[g].on} 人</small></div>`).join('');
     $('tG3').innerHTML=gh;$('tFinal').innerHTML=gh}
   function renderMiss(){if(!bank)return;const L=Object.entries(qs).map(([i,v])=>{const q=bank[i];if(!q)return null;const ng=v.ng||0,n=ng+(v.ok||0);if(!ng)return null;
       let top='',tc=0;if(q.t==='fill'){Object.entries(v.f||{}).forEach(([k,c])=>{if(c>tc){tc=c;top=k}})}else{[1,2,3].forEach(k=>{if((v['x'+k]||0)>tc){tc=v['x'+k];top=q.o[k-1]}})}
