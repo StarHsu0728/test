@@ -50,7 +50,7 @@ input,select{font-size:18px;padding:8px 10px;border:3px solid #0d0f22;border-rad
 .tile{position:absolute;width:12%;height:6%;transform:translate(-50%,-50%) ;border-radius:2px;z-index:1}
 .tile::before{content:"";position:absolute;inset:0;transform:rotate(45deg) scale(.72);transform-origin:center}
 .tile{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);animation:tg 1.6s ease-in-out infinite alternate}
-.t0{background:radial-gradient(#9cff9c,#2ccf4a);box-shadow:0 0 0 3px #fff}.t1{background:radial-gradient(#ffb0a0,#e0392b)}
+.t0{background:radial-gradient(#9cff9c,#2ccf4a);box-shadow:0 0 0 3px #fff}.t1,.t2{background:radial-gradient(#ffb0a0,#e0392b)}
 @keyframes tg{from{opacity:.55}to{opacity:.9}}
 .slash{position:absolute;z-index:6;pointer-events:none;background:linear-gradient(135deg,transparent 42%,#fff 48%,#fff6b0 50%,transparent 56%);animation:sl .4s ease-out forwards}
 .slash.r{background:linear-gradient(45deg,transparent 42%,#fff 48%,#fff6b0 50%,transparent 56%)}
@@ -67,6 +67,7 @@ input,select{font-size:18px;padding:8px 10px;border:3px solid #0d0f22;border-rad
 .tag .bar{width:76px;height:10px;background:#0d0f22;border:2px solid #0d0f22}
 .tag .bar i{display:block;height:100%;background:var(--hp);transition:width .4s}
 .tag.foe .bar i{background:var(--red)}
+.tag[hidden]{display:none}
 .tag b{position:absolute;top:-18px;left:36px;font-size:13px;color:#fff;text-shadow:1px 1px 0 #000,-1px 1px 0 #000}
 .pop{position:absolute;z-index:4;font:900 34px/1 "Noto Sans TC";color:#fff2a0;text-shadow:3px 3px 0 #7a1a10;pointer-events:none;animation:pop 1s forwards;transform:translate(-50%,0)}
 @keyframes pop{0%{opacity:0;margin-top:20px}20%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-50px}}
@@ -89,6 +90,8 @@ input,select{font-size:18px;padding:8px 10px;border:3px solid #0d0f22;border-rad
 .foebox .gauge i{background:linear-gradient(#ff9a80,var(--red))}
 .foebox .nm{font-size:16px}
 .off{color:#ffb0a0;font-size:12px}
+.ginfo{color:#ffe08a;font-size:13px;font-weight:700}.ginfo[hidden],.foebox[hidden],.qi[hidden]{display:none}
+.mt .side.ko{opacity:.5}.mt .gn{font-size:12px;color:#c9cbe0;margin-left:4px}
 .qbox{margin:8px;padding:12px 14px 14px;background:#f5f1e6;color:#1a1a2a;border:3px solid #0d0f22;border-radius:4px;box-shadow:0 4px 0 #0006;position:relative}
 .kind{font-size:14px;color:#5a5a70}
 .stem{font:900 clamp(22px,3.4vw,32px)/1.35 "Noto Sans TC";margin:2px 0 10px}
@@ -198,16 +201,19 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     
     <div class="tag" id="tag0"><img alt=""><div class="bar"><i></i></div><b></b></div>
     <div class="tag foe" id="tag1"><img alt=""><div class="bar"><i></i></div><b></b></div>
+    <div class="tag foe" id="tag2" hidden><img alt=""><div class="bar"><i></i></div><b></b></div>
     <div class="banner" id="banner"></div><div class="round" id="bRound"></div>
     <div class="over" id="bOver" hidden><div class="card px"><div class="big" id="oBig"></div><p id="oTxt"></p><p class="small" id="oNext">等老師幫你配對下一位對手……</p><div class="owrong" id="oWrong" hidden></div></div></div>
   </div>
   <div class="side">
   <div class="status">
-    <div class="me px"><img id="mePor" alt=""><div><div class="nm"><span id="meName"></span><span class="buffb" id="meBuff" hidden>逆境加成 HP+20% 攻+30%</span></div>
+    <div class="me px"><img id="mePor" alt=""><div><div class="nm"><span id="meName"></span><span class="buffb" id="meBuff" hidden>逆境加成 HP+20% 攻+30%</span></div><div class="ginfo" id="meInfo" hidden></div>
       <div class="st"><span class="lb">HP</span><div class="gauge"><i id="meHp"></i></div><span class="num" id="meHpN"></span>
       <span class="lb">氣</span><div class="qi" id="meQi"><i></i><i></i><i></i></div><span class="small">集滿出招</span></div></div></div>
     <div class="foebox px"><img id="foePor" alt=""><div><div class="nm"><span id="foeName"></span><span class="buffb" id="foeBuff" hidden>逆境加成</span></div><div class="gauge"><i id="foeHp"></i></div>
       <div class="st" style="margin-top:3px"><span class="num" id="foeHpN"></span><div class="qi" id="foeQi"><i></i><i></i><i></i></div><span class="off" id="foeOff"></span></div></div></div>
+    <div class="foebox px" id="foe2Box" hidden><img id="foe2Por" alt=""><div><div class="nm"><span id="foe2Name"></span></div><div class="gauge"><i id="foe2Hp"></i></div>
+      <div class="st" style="margin-top:3px"><span class="num" id="foe2HpN"></span><span></span><span class="off" id="foe2Off"></span></div></div></div>
   </div>
   <div class="qbox" id="qbox"><div class="kind" id="qKind"></div><div class="msg" id="qMsg"></div><div class="stem" id="qStem"></div><div class="opts" id="qOpts"></div><form class="fill" id="qFill" hidden><input id="qIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="在這裡輸入答案"><button class="btn">送出</button></form><div class="ans" id="qAns"></div></div>
   </div>
@@ -217,7 +223,8 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
   <form class="card px" id="fRoom">
     <h1>教師開房</h1>
     <p class="sub" id="tTitle"></p>
-    <div class="row" style="grid-template-columns:1fr">
+    <div class="row" style="grid-template-columns:1fr 1fr">
+      <label>對戰方式<select id="sMode"><option value="solo">個人 1 對 1</option><option value="group">小組 PK（全組一起打）</option></select></label>
       <label>擊倒對手需攻擊<select id="sHits"><option value="3">3 次（快）</option><option value="4" selected>4 次（標準）</option><option value="5">5 次（長）</option></select></label>
 
     </div>
@@ -225,6 +232,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
       <label>遊戲時間<select id="sTime"><option value="5">5 分鐘</option><option value="10">10 分鐘</option><option value="15" selected>15 分鐘</option><option value="20">20 分鐘</option><option value="25">25 分鐘</option><option value="30">30 分鐘</option><option value="40">40 分鐘</option></select></label>
       <label>背景音樂（只在老師電腦播放）<input type="file" id="sMusic" accept="audio/*"></label>
     </div>
+    <p class="small" id="modeInfo" style="margin:-4px 0 10px" hidden>小組 PK：每組 300 血，同一國不互打。第 1 輪隨機分配，之後依勝率相近配對；組數是單數時，有一場是三組混戰（答對出招會同時打另外兩組）。2 人小組攻擊 ×1.5、1 人小組攻擊 ×2.5。小組連輸 3 場得到逆境加成（生命 +20%、攻擊 +30%），贏 2 場後取消。需要分組名單。</p>
     <p class="small" id="musicInfo" style="margin:-4px 0 10px"></p>
     <label style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><input type="checkbox" id="sPen" checked style="width:24px;min-height:24px">答錯扣一格氣</label>
     <div class="cfgsum" id="cfgSum"></div>
@@ -238,7 +246,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
   <div class="tbar">
     <h2 id="tName">三國武將對決・教師畫面</h2>
     <span>房號</span><span class="code" id="tCode">----</span>
-    <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="tAuto" checked style="width:22px;min-height:22px">自動幫空閒同學配對</label>
+    <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="tAuto" checked style="width:22px;min-height:22px"><span id="tAutoL">自動幫空閒同學配對</span></label>
     <button class="btn" id="tPair">全班重新配對</button>
     <button class="btn gray" id="tRec">答題紀錄</button><button class="btn gray" id="tCfg">名單／題庫</button>
     <button class="btn gray" id="tNew">開新房間</button>
@@ -254,7 +262,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     <div class="panel px"><h3 id="tMhd">對戰中</h3><div class="matches" id="tMatches"><p class="small">學生加入後，按上方「開始配對」開始第一輪。</p></div></div>
     <div style="display:grid;gap:12px;align-content:start">
       <div class="panel px" style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center"><div class="qr" id="tQr"></div><div><b>學生加入方式</b><p class="small" style="margin:4px 0">掃 QR 碼或開啟網址，輸入房號 <b id="tCode2"></b>、座號、姓名。</p><div class="url" id="tUrl"></div></div></div>
-            <div class="panel px"><h3>排行榜 <span class="small" id="tCount"></span></h3><div class="scroll" style="max-height:46vh;overflow:auto"><table><thead><tr><th>#</th><th>同學</th><th>國-組</th><th>級</th><th class="r">勝</th><th class="r">敗</th><th class="r">正確率</th></tr></thead><tbody id="tRank"></tbody></table></div></div>
+            <div class="panel px"><h3><span id="tRankT">排行榜</span> <span class="small" id="tCount"></span></h3><div class="scroll" style="max-height:46vh;overflow:auto"><table><thead id="tRankH"><tr><th>#</th><th>同學</th><th>國-組</th><th>級</th><th class="r">勝</th><th class="r">敗</th><th class="r">正確率</th></tr></thead><tbody id="tRank"></tbody></table></div></div>
       <div class="panel px"><h3>全班最常答錯</h3><ol class="miss" id="tMiss"><li class="small">還沒有作答紀錄。</li></ol></div>
     </div>
   </div>
@@ -286,10 +294,10 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
 <script src="lib/firebase-database-compat.js"></script>
 <script src="lib/qrcode.js"></script>
 <script>window.onerror=(m,u,l)=>{const e=document.getElementById("rErr");if(e)e.textContent="程式錯誤："+m+"（"+(u||"").split("/").pop()+":"+l+"）"};</script>
-<script src="config.js?v=20261214a"></script>
-<script src="data.js?v=20261214a"></script>
-<script src="scene.js?v=20261214a"></script>
-<script src="net.js?v=20261214a"></script>
-<script src="app.js?v=20261214a"></script>
+<script src="config.js?v=20261214b"></script>
+<script src="data.js?v=20261214b"></script>
+<script src="scene.js?v=20261214b"></script>
+<script src="net.js?v=20261214b"></script>
+<script src="app.js?v=20261214b"></script>
 </body>
 </html>
