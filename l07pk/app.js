@@ -67,8 +67,10 @@ function student(){
     const r=(await DB.get(room+'/pl/'+pid))||{};const n=(r.ok||0)+(r.ng||0);
     $('oBig').textContent='時間到！';$('oTxt').textContent=`你今天共 ${r.w||0} 勝 ${r.l||0} 敗，答對 ${r.ok||0} 題，正確率 ${n?Math.round((r.ok||0)/n*100):0}%。`;
     $('oNext').textContent='請看老師畫面上的各組成績。';
+    const lg=Object.values((await DB.get(room+'/log/'+pid))||{}),W={};lg.filter(x=>!x.ok).forEach(x=>{const s=x.s||(bank[x.i]||{}).s;if(!s)return;W[s]=W[s]||{q:{s,a:x.c||(bank[x.i]||{}).a||''},n:0,my:x.a};W[s].n++});
+    const wl=Object.values(W);$('oWrong').innerHTML=wl.length?'<b>你的錯題（共 '+wl.length+' 題）</b><ol>'+wl.map(w=>`<li>${esc(w.q.s)}　你答：${esc(w.my)}　正解：<span class="okc">${esc(w.q.a)}</span></li>`).join('')+'</ol>':'<b>今天沒有答錯的題目，太厲害了！</b>';$('oWrong').hidden=false;
     if(document.getElementById('battle').classList.contains('on'))$('bOver').hidden=false;else{$('wMsg').textContent='時間到！'+$('oTxt').textContent}}
-  function resume(){$('oNext').textContent='等老師幫你配對下一位對手……';$('bOver').hidden=true;$('wMsg').textContent='已加入房間，等待老師配對對手……';cur=null;watchRound()}
+  function resume(){$('oWrong').hidden=true;$('oNext').textContent='等老師幫你配對下一位對手……';$('bOver').hidden=true;$('wMsg').textContent='已加入房間，等待老師配對對手……';cur=null;watchRound()}
   let mtUn=null;
   function watchRound(){mtUn&&mtUn();
     mtUn=DB.on(room+'/mt/'+meta.rd,mt=>{if(!mt)return;
@@ -132,6 +134,8 @@ function student(){
     else{const k=opts[n];ok=k===0;if(!ok)DB.inc(room+'/qs/'+qi+'/x'+k);
       const btn=$('qOpts').children;btn[n].classList.add(ok?'ok':'ng');if(!ok)btn[opts.indexOf(0)].classList.add('ok')}
     if(ok)DB.inc(room+'/qs/'+qi+'/ok');else DB.inc(room+'/qs/'+qi+'/ng');
+    {const my=q.t==='fill'?String(text).trim().slice(0,30):(opts[n]===0?q.a:q.o[opts[n]-1]);
+     DB.set(room+'/log/'+pid+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),{i:qi,s:q.s,c:q.a,ok:ok?1:0,a:my||'',t:Date.now()})}
     DB.inc(room+'/pl/'+pid+'/'+(ok?'ok':'ng'));
     if(ok){st.mine.ok++;st.mine.en++;$('qMsg').textContent='答對！';$('qMsg').className='msg ok';sOk();
       if(st.mine.en>=3){st.mine.en=0;st.mine.atk++;save();draw();myAttack()}else{save();draw();setTimeout(deal,550)}}
@@ -176,7 +180,7 @@ const SAME_K_OK=false;
 const kName=k=>k?(/^\d+$/.test(k)?`第 ${k} 國`:(/國$/.test(k)?k:k+'國')):'';
 // ================= 教師 =================
 function teacher(){
-  let room=null,code=null,meta=null,pl={},mt={},bt={},res={},qs={},bank=null,un=[],rdUn=[],idleSince=null,mcL=0,lastW=0;
+  let logs={},recSel=null,room=null,code=null,meta=null,pl={},mt={},bt={},res={},qs={},bank=null,un=[],rdUn=[],idleSince=null,mcL=0,lastW=0;
   const sx=document.createElement('script');sx.src='lib/xlsx.full.min.js';document.head.append(sx);
   let cfg={roster:ls.get('pk-roster',null),bank:ls.get('pk-bank',null),bankName:ls.get('pk-bankname',BANK_NAME)};
   const prev=ls.get('pk-teacher',null);if(prev&&prev.day===today())$('tResume').hidden=false;
@@ -245,6 +249,7 @@ function teacher(){
     un.push(DB.on(room+'/pl',v=>{pl=v||{};render()}));
     un.push(DB.on(room+'/bank',v=>{bank=Array.isArray(v)&&v.length?v:DEF_BANK;renderMiss()}));
     un.push(DB.on(room+'/qs',v=>{qs=v||{};renderMiss()}));
+    un.push(DB.on(room+'/log',v=>{logs=v||{};if(!$('rec').hidden)renderRec()}));
     un.push(DB.on(room+'/roster',v=>{if(v){cfg.roster=v;ls.set('pk-roster',v)}}));
   }
   function watchRd(){rdUn.forEach(f=>f());rdUn=[];mt={};bt={};res={};if(!meta.rd)return render();
@@ -323,6 +328,25 @@ function teacher(){
     const order=Object.keys(G);if(!useK)order.sort((a,b)=>(parseInt(a)||0)-(parseInt(b)||0)||a.localeCompare(b));
     const top=Math.max(...Object.values(G).map(x=>x.w)),gh=order.map(g=>`<div class="${G[g].w===top&&top>0?'lead':''}"><span>${esc(lab(g))}</span><b>${G[g].w}<i> 勝</i></b><small>${G[g].l} 敗・在線 ${G[g].on} 人</small></div>`).join('');
     $('tG3').innerHTML=gh;$('tFinal').innerHTML=gh}
+  // ---- 答題紀錄 ----
+  const qText=i=>{const q=bank&&bank[i];return q?q.s:'(第 '+(+i+1)+' 題)'},qAns=i=>{const q=bank&&bank[i];return q?q.a:''};
+  function recRows(){return Object.entries(pl).map(([k,p])=>{const L=Object.values(logs[k]||{}).sort((x,y)=>x.t-y.t),ng=L.filter(x=>!x.ok);
+      const W={};ng.forEach(x=>{const s=x.s||qText(x.i);W[s]=W[s]||{s,c:x.c||qAns(x.i),n:0,my:[]};W[s].n++;if(!W[s].my.includes(x.a))W[s].my.push(x.a)});
+      return {k,p,L,n:L.length,ok:L.length-ng.length,ng:ng.length,W:Object.values(W).sort((x,y)=>y.n-x.n)}}).sort((x,y)=>x.p.seat-y.p.seat)}
+  function renderRec(){const R=recRows();
+    $('recBody').innerHTML=R.map(r=>`<tr data-k="${r.k}" class="${recSel===r.k?'sel':''}"><td>${esc(r.p.seat)}</td><td>${esc(r.p.nm)}</td><td>${esc([r.p.k,r.p.g].filter(Boolean).join('-'))}</td><td class="r">${r.n}</td><td class="r">${r.ok}</td><td class="r">${r.ng}</td><td class="r">${r.n?Math.round(r.ok/r.n*100)+'%':'—'}</td><td class="r">${r.W.length}</td></tr>`).join('')||'<tr><td colspan="8" class="small">還沒有作答紀錄。</td></tr>';
+    const s=R.find(r=>r.k===recSel);
+    $('recDet').innerHTML=s?`<h3>${esc(s.p.seat)}號 ${esc(s.p.nm)} 的錯題（${s.W.length} 題）</h3>`+(s.W.length?'<ol>'+s.W.map(w=>`<li>${esc(w.s)}<br><span class="small">答錯 ${w.n} 次・學生答：${esc(w.my.join('、'))}・正解：</span><span class="okc">${esc(w.c)}</span></li>`).join('')+'</ol>':'<p class="small">沒有錯題。</p>'):'<p class="small">點左邊表格中的同學，可以看他的錯題。</p>'}
+  $('tRec').onclick=()=>{$('rec').hidden=false;renderRec()};$('recClose').onclick=()=>$('rec').hidden=true;
+  $('recBody').onclick=e=>{const tr=e.target.closest('tr[data-k]');if(tr){recSel=tr.dataset.k;renderRec()}};
+  $('recXls').onclick=$('tOverXls').onclick=()=>{if(!window.XLSX)return alert('工具還在載入，請幾秒後再試。');const R=recRows(),wb=XLSX.utils.book_new(),T=t=>new Date(t).toLocaleTimeString('zh-TW',{hour12:false});
+    const add=(rows,name,w)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,name)};
+    add([['座號','姓名','國','組別','等級','勝','敗','作答題數','答對','答錯','正確率','錯題數'],...R.map(r=>[r.p.seat,r.p.nm,r.p.k||'',r.p.g||'',r.p.lv||'',r.p.w||0,r.p.l||0,r.n,r.ok,r.ng,r.n?Math.round(r.ok/r.n*100)/100:'',r.W.length])],'個人統計',[6,10,6,6,6,5,5,9,6,6,8,7]);
+    add([['座號','姓名','題目','學生答案','正確答案','答錯次數'],...R.flatMap(r=>r.W.map(w=>[r.p.seat,r.p.nm,w.s,w.my.join('、'),w.c,w.n]))],'錯題明細',[6,10,40,20,20,8]);
+    const Q={};R.forEach(r=>r.W.forEach(w=>{Q[w.s]=Q[w.s]||{c:w.c,n:0,who:[]};Q[w.s].n++;Q[w.s].who.push(r.p.seat+'號'+r.p.nm)}));
+    add([['題目','正確答案','答錯人數','答錯的同學'],...Object.entries(Q).sort((x,y)=>y[1].n-x[1].n).map(([s,v])=>[s,v.c,v.n,v.who.join('、')])],'錯題統計（依題目）',[40,20,9,60]);
+    add([['時間','座號','姓名','題目','學生答案','正確答案','對錯'],...R.flatMap(r=>r.L.map(x=>[T(x.t),r.p.seat,r.p.nm,x.s||qText(x.i),x.a,x.c||qAns(x.i),x.ok?'○':'✕']))],'全部作答紀錄',[9,6,10,40,20,20,5]);
+    const d=new Date();XLSX.writeFile(wb,`${TITLE}_答題紀錄_${d.getMonth()+1}月${d.getDate()}日_房號${code}.xlsx`)};
   function renderMiss(){if(!bank)return;const L=Object.entries(qs).map(([i,v])=>{const q=bank[i];if(!q)return null;const ng=v.ng||0,n=ng+(v.ok||0);if(!ng)return null;
       let top='',tc=0;if(q.t==='fill'){Object.entries(v.f||{}).forEach(([k,c])=>{if(c>tc){tc=c;top=k}})}else{[1,2,3].forEach(k=>{if((v['x'+k]||0)>tc){tc=v['x'+k];top=q.o[k-1]}})}
       return {q,ng,n,top,tc}}).filter(Boolean).sort((a,b)=>b.ng/b.n-a.ng/a.n||b.ng-a.ng).slice(0,8);

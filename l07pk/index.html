@@ -151,6 +151,11 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
 .frow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
 .frow input[type=file]{flex:1;min-width:200px;font-size:15px;min-height:44px;background:#f5f1e6}
 textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border-radius:4px;padding:8px;background:#f5f1e6;color:#1a1a2a}
+.recw{display:grid;grid-template-columns:1.1fr 1fr;gap:14px}.recw table{width:100%;border-collapse:collapse;font-size:15px}.recw th,.recw td{padding:6px;border-bottom:1px solid #ffffff22;text-align:left}.recw td.r{text-align:right}
+#recBody tr{cursor:pointer}#recBody tr:hover{background:#ffffff14}#recBody tr.sel{background:#ffd34d33}
+.recd{background:#ffffff0d;border-radius:4px;padding:10px 14px;font-size:15px;line-height:1.6}.recd ol{padding-left:22px}.recd li{margin-bottom:8px}.okc{color:#7be08f;font-weight:700}
+.owrong{text-align:left;max-height:34vh;overflow:auto;margin-top:10px;font-size:15px;line-height:1.6;background:#ffffff10;border-radius:4px;padding:8px 12px}.owrong ol{padding-left:22px;margin:4px 0}.owrong[hidden]{display:none}
+@media (max-width:800px){.recw{grid-template-columns:1fr}}
 .cfgsum{font-size:14px;color:#c9cbe0;margin-bottom:8px;line-height:1.6}
 .gsc{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}
 .gsc div{background:var(--panel2);border:2px solid #0d0f22;border-radius:4px;padding:6px 10px;text-align:center}
@@ -194,7 +199,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     <div class="tag" id="tag0"><img alt=""><div class="bar"><i></i></div><b></b></div>
     <div class="tag foe" id="tag1"><img alt=""><div class="bar"><i></i></div><b></b></div>
     <div class="banner" id="banner"></div><div class="round" id="bRound"></div>
-    <div class="over" id="bOver" hidden><div class="card px"><div class="big" id="oBig"></div><p id="oTxt"></p><p class="small" id="oNext">等老師幫你配對下一位對手……</p></div></div>
+    <div class="over" id="bOver" hidden><div class="card px"><div class="big" id="oBig"></div><p id="oTxt"></p><p class="small" id="oNext">等老師幫你配對下一位對手……</p><div class="owrong" id="oWrong" hidden></div></div></div>
   </div>
   <div class="side">
   <div class="status">
@@ -235,7 +240,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     <span>房號</span><span class="code" id="tCode">----</span>
     <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="tAuto" checked style="width:22px;min-height:22px">自動幫空閒同學配對</label>
     <button class="btn" id="tPair">全班重新配對</button>
-    <button class="btn gray" id="tCfg">名單／題庫</button>
+    <button class="btn gray" id="tRec">答題紀錄</button><button class="btn gray" id="tCfg">名單／題庫</button>
     <button class="btn gray" id="tNew">開新房間</button>
   </div>
   <div class="sbar">
@@ -244,7 +249,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     <div class="g3" id="tG3"></div>
     <div class="music px"><span class="small">背景音樂</span><button class="btn gray" id="mPlay">▶ 播放</button><input type="range" id="mVol" min="0" max="1" step="0.05" value="0.5" aria-label="音量"><label class="small mfile">換音樂<input type="file" id="mFile" accept="audio/*" hidden></label><span class="small" id="mName"></span></div>
   </div>
-  <div class="over2" id="tOver" hidden><div class="card px" style="text-align:center;width:min(720px,100%)"><div class="big">時間到！</div><div class="g3" id="tFinal"></div><p class="small">可以按「+1 分／+3 分」繼續比賽，或關閉這個視窗查看排行榜。</p><button class="btn" id="tOverClose">關閉</button></div></div>
+  <div class="over2" id="tOver" hidden><div class="card px" style="text-align:center;width:min(720px,100%)"><div class="big">時間到！</div><div class="g3" id="tFinal"></div><p class="small">可以按「+1 分／+3 分」繼續比賽，或關閉這個視窗查看排行榜。</p><button class="btn gray" id="tOverXls" style="margin-right:10px">匯出答題紀錄（Excel）</button><button class="btn" id="tOverClose">關閉</button></div></div>
   <div class="tgrid">
     <div class="panel px"><h3 id="tMhd">對戰中</h3><div class="matches" id="tMatches"><p class="small">學生加入後，按上方「開始配對」開始第一輪。</p></div></div>
     <div style="display:grid;gap:12px;align-content:start">
@@ -254,6 +259,12 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     </div>
   </div>
 </section>
+<div class="dlg" id="rec" hidden><div class="card px" style="width:min(1100px,100%)">
+  <h1>答題紀錄</h1>
+  <div class="recw"><div class="scroll" style="max-height:60vh;overflow:auto"><table><thead><tr><th>座號</th><th>姓名</th><th>國-組</th><th>作答</th><th>對</th><th>錯</th><th>正確率</th><th>錯題</th></tr></thead><tbody id="recBody"></tbody></table></div>
+  <div class="recd scroll" id="recDet" style="max-height:60vh;overflow:auto"></div></div>
+  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px"><button class="btn gray" id="recXls">匯出 Excel</button><button class="btn" id="recClose">關閉</button></div>
+</div></div>
 <div class="dlg" id="cfg" hidden><div class="card px" style="width:min(760px,100%)">
   <h1 style="font-size:28px">分組名單與題庫</h1>
   <h3 class="h3">① 分組名單</h3>
@@ -275,10 +286,10 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
 <script src="lib/firebase-database-compat.js"></script>
 <script src="lib/qrcode.js"></script>
 <script>window.onerror=(m,u,l)=>{const e=document.getElementById("rErr");if(e)e.textContent="程式錯誤："+m+"（"+(u||"").split("/").pop()+":"+l+"）"};</script>
-<script src="config.js?v=20261210e"></script>
-<script src="data.js?v=20261210e"></script>
-<script src="scene.js?v=20261210e"></script>
-<script src="net.js?v=20261210e"></script>
-<script src="app.js?v=20261210e"></script>
+<script src="config.js?v=20261214a"></script>
+<script src="data.js?v=20261214a"></script>
+<script src="scene.js?v=20261214a"></script>
+<script src="net.js?v=20261214a"></script>
+<script src="app.js?v=20261214a"></script>
 </body>
 </html>
