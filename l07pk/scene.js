@@ -3,7 +3,11 @@ const HEROES=[
  {id:0,title:'赤焰槍將',foot:.33},
  {id:1,title:'蒼浪劍客',foot:.66},
  {id:2,title:'玄岳斧將',foot:.42},
- {id:3,title:'青嵐軍師',foot:.5}
+ {id:3,title:'青嵐軍師',foot:.5},
+ {id:4,title:'緋羽劍姬',foot:.49},
+ {id:5,title:'紫電弓姬',foot:.44},
+ {id:6,title:'霜月戟姬',foot:.59},
+ {id:7,title:'碧竹軍師',foot:.5}
 ];
 const heroImg=i=>'img/hero'+i+'.png', faceImg=i=>'img/face'+i+'.png';
 function drawPortrait(img,h){img.src=faceImg(h.id);img.alt=h.title}

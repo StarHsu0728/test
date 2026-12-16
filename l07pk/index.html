@@ -68,6 +68,8 @@ input,select{font-size:18px;padding:8px 10px;border:3px solid #0d0f22;border-rad
 .tag .bar i{display:block;height:100%;background:var(--hp);transition:width .4s}
 .tag.foe .bar i{background:var(--red)}
 .tag[hidden]{display:none}
+.cardb{display:inline-block;background:linear-gradient(#9b6bff,#5a33c8);color:#fff;font-size:12px;font-weight:900;padding:1px 6px;border-radius:3px;margin:3px 4px 0 0;vertical-align:middle}#meCard[hidden]{display:none}
+.cdb{min-height:34px;font-size:14px;padding:2px 8px;margin:2px}.lowa{color:#ff9a8a;font-weight:900}#cards td{vertical-align:middle}
 .tag.ally .bar i{background:var(--hp)}.foebox.ally .gauge i{background:linear-gradient(#8af07a,var(--hp2))}
 .tag b{position:absolute;top:-18px;left:36px;font-size:13px;color:#fff;text-shadow:1px 1px 0 #000,-1px 1px 0 #000}
 .pop{position:absolute;z-index:4;font:900 34px/1 "Noto Sans TC";color:#fff2a0;text-shadow:3px 3px 0 #7a1a10;pointer-events:none;animation:pop 1s forwards;transform:translate(-50%,0)}
@@ -192,7 +194,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     <img id="wPor" style="width:96px;height:96px;border:3px solid #0d0f22" alt="">
     <h1 id="wName" style="margin-top:8px"></h1><p class="sub" id="wGrp"></p>
     <p class="sub" id="wMsg">已加入房間，等待老師配對對手……</p>
-    <p class="small" id="wStat"></p>
+    <p class="small" id="wStat"></p><p class="sub" id="wCard" style="color:#d9c2ff"></p>
     <button class="btn gray" id="wLeave">換房號或換人</button>
   </div>
 </section>
@@ -208,7 +210,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
   </div>
   <div class="side">
   <div class="status">
-    <div class="me px"><img id="mePor" alt=""><div><div class="nm"><span id="meName"></span><span class="buffb" id="meBuff" hidden>逆境加成 HP+20% 攻+30%</span></div><div class="ginfo" id="meInfo" hidden></div>
+    <div class="me px"><img id="mePor" alt=""><div><div class="nm"><span id="meName"></span><span class="buffb" id="meBuff" hidden>逆境加成 HP+20% 攻+30%</span></div><div class="ginfo" id="meInfo" hidden></div><div id="meCard" hidden></div>
       <div class="st"><span class="lb">HP</span><div class="gauge"><i id="meHp"></i></div><span class="num" id="meHpN"></span>
       <span class="lb">氣</span><div class="qi" id="meQi"><i></i><i></i><i></i></div><span class="small">集滿出招</span></div></div></div>
     <div class="foebox px"><img id="foePor" alt=""><div><div class="nm"><span id="foeName"></span><span class="buffb" id="foeBuff" hidden>逆境加成</span></div><div class="gauge"><i id="foeHp"></i></div>
@@ -249,7 +251,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     <span>房號</span><span class="code" id="tCode">----</span>
     <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="tAuto" checked style="width:22px;min-height:22px"><span id="tAutoL">自動幫空閒同學配對</span></label>
     <button class="btn" id="tPair">全班重新配對</button>
-    <button class="btn gray" id="tRec">答題紀錄</button><button class="btn gray" id="tCfg">名單／題庫</button>
+    <button class="btn gray" id="tCard">錦囊卡</button><button class="btn gray" id="tRec">答題紀錄</button><button class="btn gray" id="tCfg">名單／題庫</button>
     <button class="btn gray" id="tNew">開新房間</button>
   </div>
   <div class="sbar">
@@ -274,6 +276,13 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
   <div class="recd scroll" id="recDet" style="max-height:60vh;overflow:auto"></div></div>
   <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px"><button class="btn gray" id="recXls">匯出 Excel</button><button class="btn" id="recClose">關閉</button></div>
 </div></div>
+<div class="dlg" id="cards" hidden><div class="card px" style="width:min(1050px,100%)">
+  <h1 style="font-size:28px">錦囊卡</h1>
+  <p class="small">「錦囊妙計」選擇題變三選一，持續 15 題。「釜底抽薪」答對時自己（本組）恢復 10 點生命，持續 5 題。「橫掃千軍」答對時其他國家所有對戰中的小隊各受 20 點傷害，持續 5 題，答錯不發動。A 級同學不能使用卡片；發給小組時，由組內 B／C 級答對率最低的同學使用。同一張卡重發會重新計算題數。</p>
+  <p class="err" id="cdMsg"></p>
+  <div class="scroll" style="max-height:62vh;overflow:auto" id="cdBody"></div>
+  <div class="frow" style="justify-content:flex-end"><button class="btn" type="button" id="cdClose">關閉</button></div>
+</div></div>
 <div class="dlg" id="cfg" hidden><div class="card px" style="width:min(760px,100%)">
   <h1 style="font-size:28px">分組名單與題庫</h1>
   <h3 class="h3">① 分組名單</h3>
@@ -295,10 +304,10 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
 <script src="lib/firebase-database-compat.js"></script>
 <script src="lib/qrcode.js"></script>
 <script>window.onerror=(m,u,l)=>{const e=document.getElementById("rErr");if(e)e.textContent="程式錯誤："+m+"（"+(u||"").split("/").pop()+":"+l+"）"};</script>
-<script src="config.js?v=20261216c"></script>
-<script src="data.js?v=20261216c"></script>
-<script src="scene.js?v=20261216c"></script>
-<script src="net.js?v=20261216c"></script>
-<script src="app.js?v=20261216c"></script>
+<script src="config.js?v=20261216e"></script>
+<script src="data.js?v=20261216e"></script>
+<script src="scene.js?v=20261216e"></script>
+<script src="net.js?v=20261216e"></script>
+<script src="app.js?v=20261216e"></script>
 </body>
 </html>

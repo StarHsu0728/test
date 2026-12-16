@@ -24,12 +24,16 @@ const gShort=G=>{const {k,g}=gParts(G);return (k||'')+g+'組'};
 // 逆境加成（bf[組]=true）：該組生命 +20%、攻擊 +30%，加成狀態在配對時就固定
 // 合攻（M.s＝被合攻的小組）：某國勝場比另外兩國都多 2 場以上時，另外兩國的小組聯手只打該國小組，該國小組生命 ×1.5
 const SIEGE_HP=1.5;
+// 錦囊卡：老師發給答對率偏低的同學（A 級不能用）。cd 記在 pl/學生/cd/{卡: 剩餘題數}
+const CARDS={jn:{nm:'錦囊妙計',n:15,d:'選擇題變成三選一，持續 15 題'},fd:{nm:'釜底抽薪',n:5,d:'答對時自己（本組）恢復 10 點生命，持續 5 題'},hs:{nm:'橫掃千軍',n:5,d:'答對時其他國家所有對戰中的小隊各受 20 點傷害，持續 5 題（答錯不發動）'}};
+const HEAL=10,SWEEP=20;
 const gSide=(M,G)=>M&&M.s?(G===M.s?'S':'A'):G; // 同一陣營不互相傷害
 const gMax=(M,G)=>GHP*(((M||{}).b||{})[G]?BUFF_HP:1)*((M||{}).s===G?SIEGE_HP:1);
 const gHit=(M,G,dmg)=>dmg*GMUL(((M||{}).n||{})[G]||3)*(((M||{}).b||{})[G]?BUFF_ATK:1);
 // 合攻戰中，被合攻小組每次出招只打一組聯軍（記在 tg：{目標組: 次數}）
-const gHpOf=(B,M,G,dmg)=>Math.max(0,gMax(M,G)-Object.values(B||{}).reduce((d,x)=>{if(!x||!x.g||gSide(M,x.g)===gSide(M,G))return d;
-  const n=M&&M.s&&x.g===M.s?((x.tg||{})[G]||0):(x.atk||0);return d+n*gHit(M,x.g,dmg)},0));
+// 血量 = 上限 − 敵方攻擊 + 本組成員的「釜底抽薪」回復(hl) − 「橫掃千軍」傷害(M.sw)
+const gHpOf=(B,M,G,dmg)=>{const mx=gMax(M,G);let d=0,h=0;Object.values(B||{}).forEach(x=>{if(!x||!x.g)return;if(x.g===G){h+=x.hl||0;return}if(gSide(M,x.g)===gSide(M,G))return;
+  const n=M&&M.s&&x.g===M.s?((x.tg||{})[G]||0):(x.atk||0);d+=n*gHit(M,x.g,dmg)});return Math.max(0,Math.min(mx,mx-d+h-(((M||{}).sw||{})[G]||0)))};
 // 勝方：只剩一個陣營還有血就結束。合攻戰中聯軍獲勝記為 '#A'
 const gWinner=(B,M,dmg,last)=>{const T=M.t||[],al=T.filter(X=>gHpOf(B,M,X,dmg)>0),sd=[...new Set(al.map(X=>gSide(M,X)))];if(sd.length>1||!T.length)return null;
   const w=sd.length?sd[0]:gSide(M,last&&T.includes(last)?last:T[0]);return M.s?(w==='S'?M.s:'#A'):w};
@@ -58,7 +62,7 @@ if(new URLSearchParams(location.search).has('t')) teacher(); else student();
 
 // ================= 學生 =================
 function student(){
-  let hero=ls.get('pk-hero',0),room=null,pid=null,me=null,meta=null,bank=DEF_BANK,un=[],bun=[],cur=null;
+  let hero=Math.min(+ls.get('pk-hero',0)||0,HEROES.length-1),room=null,code=null,pid=null,me=null,meta=null,bank=DEF_BANK,un=[],bun=[],cur=null,myCd={},plAll={},mtAll={};
   const box=$('jHeroes');
   box.innerHTML=HEROES.map(h=>`<button type="button" class="hero-pick" data-h="${h.id}"><img alt="">${h.title}</button>`).join('');
   box.querySelectorAll('.hero-pick').forEach(b=>{drawPortrait(b.querySelector('img'),HEROES[+b.dataset.h]);b.onclick=()=>{hero=+b.dataset.h;mark()}});
@@ -72,24 +76,54 @@ function student(){
     $('jErr').textContent='連線中……';room='rooms/'+roomKey(code);
     let m=null,ro=null;try{[m,ro]=await Promise.race([Promise.all([DB.get(room+'/meta'),DB.get(room+'/roster')]),new Promise((_,r)=>setTimeout(()=>r('t'),8000))])}catch(e){return $('jErr').textContent='連不上伺服器，請確認網路後再試一次。'}
     if(!m)return $('jErr').textContent='找不到這個房號，請再看一次老師的畫面。';
+    if(m.st==='closed')return $('jErr').textContent='這個房間已經關閉了，請看老師畫面上的新房號。';
     const r=ro&&ro[seat];if(r)nm=r.nm;
     if(ro&&!r)return $('jErr').textContent='名單裡沒有這個座號，請確認或請老師幫忙。';
     if(m.gm&&!(r&&r.g))return $('jErr').textContent='這一場是小組 PK，名單裡找不到你的組別，請老師確認名單。';
     if(!nm)return $('jErr').textContent='請輸入姓名。';
     const pk='pk-pid-'+code+today()+'-'+seat;pid=ls.get(pk,null)||('p'+seat.padStart(2,'0')+Math.random().toString(36).slice(2,7));ls.set(pk,pid);
     me={nm,seat:+seat,hero,on:true,k:r?(r.k||''):'',g:r?r.g:'',lv:r?r.lv:''};me.gid=gidOf(me);ls.set('pk-me',{seat,nm:r?'':nm,code});ls.set('pk-hero',hero);
-    await DB.update(room+'/pl/'+pid,me);DB.onDis(room+'/pl/'+pid+'/on',false);
+    setCode(code);await DB.update(room+'/pl/'+pid,me);DB.onDis(room+'/pl/'+pid+'/on',false);
     $('jErr').textContent='';enterRoom();
   };
-  $('wLeave').onclick=()=>{un.forEach(f=>f());un=[];if(room&&pid)DB.set(room+'/pl/'+pid+'/on',false);show('join')};
+  // 離開房間：把舊房間的所有監聽與狀態清乾淨，避免換房號後還留著舊房間的輪次
+  function setCode(c){code=c}
+  // ---- 錦囊卡（學生）----
+  function renderCd(){const h=Object.keys(CARDS).filter(t=>(myCd[t]||0)>0).map(t=>`<span class="cardb" title="${CARDS[t].d}">${CARDS[t].nm} 剩 ${myCd[t]} 題</span>`).join('');
+    $('meCard').innerHTML=h;$('meCard').hidden=!h;if(!h)$('wCard').textContent=''}
+  const useCd=t=>{myCd[t]=Math.max(0,(myCd[t]||0)-1);renderCd();DB.tx(room+'/pl/'+pid+'/cd/'+t,v=>Math.max(0,(v||0)-1))};
+  function cardFx(ok){if(!st||!st.q)return;
+    if(st.q.jn)useCd('jn');
+    if((myCd.fd||0)>0){useCd('fd');if(ok)heal()}
+    if((myCd.hs||0)>0){useCd('hs');if(ok)sweep()}}
+  function heal(){let hp,mx;if(st.gm){const B=Object.assign({},st.all,{[pid]:st.mine});hp=gHpOf(B,st.M,me.gid,st.dmg);mx=gMax(st.M,me.gid)}else{hp=myHp();mx=maxHp(st.mine)}
+    if(hp<=0)return;const a=Math.min(HEAL,mx-hp);if(a<=0)return say('釜底抽薪：生命已滿',900);st.mine.hl=(st.mine.hl||0)+a;pop(0,'+'+Math.round(a));tone(880,.25,'sine',.08,1320)}
+  async function sweep(){const rd=meta.rd,res=(await DB.get(room+'/res/'+rd))||{},myN=meta.gm?(gParts(me.gid).k||me.gid):(me.k||me.gid||me.g||pid),campOf=id=>{const p=plAll[id]||{};return p.k||gidOf(p)||p.g||id};
+    say('橫掃千軍！其他國家受到 '+SWEEP+' 點傷害',1500);snd('magic',.8);
+    Object.entries(mtAll||{}).forEach(([k,m])=>{if(res[k])return;
+      const keys=meta.gm?(m.t||[]).filter(G=>(gParts(G).k||G)!==myN):[m.a,m.b].filter(id=>id&&id!=='bot'&&id!==pid&&campOf(id)!==myN);
+      keys.forEach(x=>DB.inc(room+'/sw/'+rd+'/'+k+'/'+x,SWEEP))})}
+  function watchSw(rd,mid,keys){bun.push(DB.on(room+'/sw/'+rd+'/'+mid,v=>{v=v||{};const old=st.sw;st.sw=v;if(st.gm)st.M.sw=v;
+      if(old)keys().forEach((x,i)=>{const d=(v[x]||0)-(old[x]||0);if(d>0&&!st.done&&sc){pop(i,'−'+d);sc.hit(i)}});draw()}))}
+  function leave(msg){un.forEach(f=>f());un=[];bun.forEach(f=>f());bun=[];mtUn&&mtUn();mtUn=null;stopBot();if(st)st.done=true;
+    if(room&&pid)DB.set(room+'/pl/'+pid+'/on',false);room=null;code=null;meta=null;cur=null;st=null;aq.length=0;myCd={};plAll={};mtAll={};$('meCard').innerHTML='';$('wCard').textContent='';$('bOver').hidden=true;$('oWrong').hidden=true;
+    $('wMsg').textContent='已加入房間，等待老師配對對手……';show('join');$('jErr').textContent=msg||''}
+  $('wLeave').onclick=()=>leave();
+  // 斷線重連、平板喚醒時，重新標記為在線（否則老師端會一直當作離線而不配對）
+  const online=()=>{if(room&&pid&&me){DB.update(room+'/pl/'+pid,{on:true});DB.onDis(room+'/pl/'+pid+'/on',false)}};
+  DB.conn(c=>{if(c)online()});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')online()});
   function enterRoom(){
     show('wait');drawPortrait($('wPor'),HEROES[hero]);$('wName').textContent=me.nm;
     $('wGrp').textContent=[me.k?kName(me.k):'',me.g?`第 ${me.g} 組`:'',me.lv?me.lv+' 級':''].filter(Boolean).join('・');
     un.push(DB.on(room+'/bank',b=>{bank=Array.isArray(b)&&b.length?b:DEF_BANK;if(st)st.deck=[]}));
-    un.push(DB.on(room+'/meta',m=>{if(!m)return;if(!meta&&m.gm)$('wMsg').textContent='已加入房間（小組 PK），等待老師配對小組……';const ch=!meta||meta.rd!==m.rd,wasOver=meta&&meta.st==='over';meta=m;
+    un.push(DB.on(room+'/meta',m=>{if(!m)return;if(m.st==='closed'){$('jCode').value='';return leave('老師已經開了新房間，請輸入老師畫面上的新房號。')}if(!meta&&m.gm)$('wMsg').textContent='已加入房間（小組 PK），等待老師配對小組……';const ch=!meta||meta.rd!==m.rd,wasOver=meta&&meta.st==='over';meta=m;
       if(m.st==='over'&&!wasOver)timeUp();else if(m.st!=='over'&&wasOver)resume();if(ch&&m.st!=='over')watchRound()}));
     $('sfx').hidden=false;$('sfx').textContent='音效：'+(sfxOn?'開':'關');$('sfx').onclick=()=>{sfxOn=!sfxOn;ls.set('pk-sfx',sfxOn);$('sfx').textContent='音效：'+(sfxOn?'開':'關')};
-    un.push(DB.on(room+'/pl',pl=>{const n=Object.values(pl||{}).filter(p=>p.on).length;$('wStat').textContent=`房間裡目前有 ${n} 位同學在線。`}));
+    myCd={};renderCd();
+    un.push(DB.on(room+'/pl/'+pid+'/cd',v=>{v=v||{};Object.keys(CARDS).forEach(t=>{if((v[t]||0)>(myCd[t]||0)&&(v[t]||0)>=CARDS[t].n){
+        const t2=`獲得「${CARDS[t].nm}」卡！`;if(document.getElementById('battle').classList.contains('on'))say(t2,2000);snd('magic',.9);$('wCard').textContent=t2+CARDS[t].d+'。'}});myCd=v;renderCd()}));
+    un.push(DB.on(room+'/pl',pl=>{plAll=pl||{};const n=Object.values(pl||{}).filter(p=>p.on).length;$('wStat').textContent=`房號 ${code}・房間裡目前有 ${n} 位同學在線。`}));
   }
   async function timeUp(){mtUn&&mtUn();mtUn=null;stopBot();if(st)st.done=true;sEnd();
     const r=(await DB.get(room+'/pl/'+pid))||{};const n=(r.ok||0)+(r.ng||0);
@@ -103,7 +137,8 @@ function student(){
   let mtUn=null;
   function watchRound(){mtUn&&mtUn();
     mtUn=DB.on(room+'/mt/'+meta.rd,mt=>{if(!mt)return;
-      const mine=Object.keys(mt).sort().filter(k=>meta.gm?(mt[k].t||[]).includes(me.gid):(mt[k].a===pid||mt[k].b===pid)).pop();
+      mtAll=mt;const mine=Object.keys(mt).sort().filter(k=>meta.gm?(mt[k].t||[]).includes(me.gid):(mt[k].a===pid||mt[k].b===pid)).pop();
+      if(!mine&&meta.gm&&!cur)$('wMsg').textContent=`第 ${meta.rd} 輪已開始，你的小組這一輪輪空（或配對時還沒有組員在線），下一輪會配對到你。`;
       if(mine&&(!cur||cur.mid!==mine||cur.rd!==meta.rd))(meta.gm?startGroup:startBattle)(meta.rd,mine,mt[mine]);});
   }
   // ---- 戰鬥 ----
@@ -111,7 +146,7 @@ function student(){
   async function startBattle(rd,mid,m){if(meta&&meta.st==='over')return;
     bun.forEach(f=>f());bun=[];stopBot();
     const oppId=m.a===pid?m.b:m.a,bot=oppId==='bot';
-    const opp=bot?{nm:'電腦武將',hero:(mid.charCodeAt(mid.length-1)+1)%4}:(await DB.get(room+'/pl/'+oppId))||{nm:'對手',hero:1};
+    const opp=bot?{nm:'電腦武將',hero:(mid.charCodeAt(mid.length-1)+1)%HEROES.length}:(await DB.get(room+'/pl/'+oppId))||{nm:'對手',hero:1};
     const myRec=(await DB.get(room+'/pl/'+pid))||{};
     cur={rd,mid,oppId,bot,amA:m.a===pid};
     const base=room+'/bt/'+rd+'/'+mid,dmg0=mDmg(meta);
@@ -134,17 +169,19 @@ function student(){
       $('foeBuff').hidden=!o.buff;sc.setBuff(1,o.buff);
       if(newHits>0&&!st.done){st.seenOpp=o.atk;oppAttack()}
       draw()}));
-    bun.push(DB.on(room+'/res/'+rd+'/'+mid,w=>{if(w)finish(w)}));
+    bun.push(DB.on(room+'/res/'+rd+'/'+mid,w=>{if(w)finish(w)}));st.sw=null;watchSw(rd,mid,()=>[pid,oppId]);
     if(!bot)bun.push(DB.on(room+'/pl/'+oppId+'/on',on=>{$('foeOff').textContent=on===false?'對手離線':''}));else $('foeOff').textContent='';
     if(bot&&cur.amA)startBot();
     deal();draw();
   }
   const maxHp=s=>s&&s.buff?100*BUFF_HP:100, dmgOf=s=>(st.dmg)*(s&&s.buff?BUFF_ATK:1);
-  const myHp=()=>Math.max(0,maxHp(st.mine)-(st.opp.atk||0)*dmgOf(st.opp)),foeHp=()=>Math.max(0,maxHp(st.opp)-st.mine.atk*dmgOf(st.mine));
+  const cl=(v,mx)=>Math.max(0,Math.min(mx,v)),swOf=id=>((st.sw||{})[id]||0);
+  const myHp=()=>cl(maxHp(st.mine)-(st.opp.atk||0)*dmgOf(st.opp)+(st.mine.hl||0)-swOf(pid),maxHp(st.mine)),foeHp=()=>cl(maxHp(st.opp)-st.mine.atk*dmgOf(st.mine)+(st.opp.hl||0)-swOf(cur.oppId),maxHp(st.opp));
   function draw(){if(!st)return;if(st.gm)return gDraw();const a=myHp(),b=foeHp(),am=maxHp(st.mine),bm=maxHp(st.opp);
     $('meHp').style.width=a/am*100+'%';$('meHpN').textContent=Math.round(a)+'/'+am;$('foeHp').style.width=b/bm*100+'%';$('foeHpN').textContent=Math.round(b)+'/'+bm;
     $('tag0').querySelector('i').style.width=a/am*100+'%';$('tag1').querySelector('i').style.width=b/bm*100+'%';
-    [...$('meQi').children].forEach((e,k)=>e.classList.toggle('on',k<st.mine.en));[...$('foeQi').children].forEach((e,k)=>e.classList.toggle('on',k<(st.opp.en||0)))}
+    [...$('meQi').children].forEach((e,k)=>e.classList.toggle('on',k<st.mine.en));[...$('foeQi').children].forEach((e,k)=>e.classList.toggle('on',k<(st.opp.en||0)));
+    if(!st.done&&!st.ended&&(a<=0||b<=0)){st.ended=true;const w=b<=0?pid:cur.oppId;DB.tx(room+'/res/'+cur.rd+'/'+cur.mid,r=>r?undefined:w)}}
   function placeTags(){if(!sc)return;[0,1,2].slice(0,sc.count).forEach(i=>{const p=sc.anchor(i),t=$('tag'+i);if(p){t.style.left=p.x+'px';t.style.top=p.y+'px'}})}
   function say(t,ms){const b=$('banner');b.textContent=t;b.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>b.classList.remove('on'),ms)}
   function pop(i,txt){const p=sc.anchor(i);if(!p)return;const d=document.createElement('div');d.className='pop';d.textContent=txt;d.style.left=p.x+'px';d.style.top=(p.y+30)+'px';$('arena').append(d);setTimeout(()=>d.remove(),1000)}
@@ -152,7 +189,9 @@ function student(){
     $('qKind').textContent=q.k||(q.t==='fill'?'填充題':'選擇題');$('qStem').innerHTML=esc(q.s).replace(/「([^」]*)」/g,'「<em>$1</em>」');
     $('qMsg').textContent='';$('qMsg').className='msg';$('qAns').textContent='';$('qbox').classList.remove('lock');
     if(q.t==='fill'){st.q={q,qi};$('qOpts').hidden=true;$('qOpts').innerHTML='';$('qFill').hidden=false;$('qIn').value='';$('qIn').disabled=false;setTimeout(()=>$('qIn').focus(),50)}
-    else{const opts=shuf([0,1,2,3].slice(0,1+(q.o||[]).length));st.q={q,qi,opts};$('qFill').hidden=true;$('qOpts').hidden=false;
+    else{let opts=shuf([0,1,2,3].slice(0,1+(q.o||[]).length)),jn=false;
+      if((myCd.jn||0)>0&&opts.length>3){const drop=shuf(opts.filter(x=>x))[0];opts=opts.filter(x=>x!==drop);jn=true;$('qKind').textContent='【錦囊妙計・三選一】'+$('qKind').textContent}
+      st.q={q,qi,opts,jn};$('qFill').hidden=true;$('qOpts').hidden=false;
       $('qOpts').innerHTML=opts.map((k,n)=>`<button class="opt" data-n="${n}"><span class="n">${'ABCD'[n]}</span><span>${esc(k?q.o[k-1]:q.a)}</span></button>`).join('')}}
   $('qOpts').addEventListener('click',e=>{const b=e.target.closest('.opt');if(b)answer(+b.dataset.n)});
   $('qFill').onsubmit=e=>{e.preventDefault();if(!$('qIn').value.trim())return;answer(null,$('qIn').value)};
@@ -165,7 +204,7 @@ function student(){
     if(ok)DB.inc(room+'/qs/'+qi+'/ok');else DB.inc(room+'/qs/'+qi+'/ng');
     {const my=q.t==='fill'?String(text).trim().slice(0,30):(opts[n]===0?q.a:q.o[opts[n]-1]);
      DB.set(room+'/log/'+pid+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),{i:qi,s:q.s,c:q.a,ok:ok?1:0,a:my||'',t:Date.now()})}
-    DB.inc(room+'/pl/'+pid+'/'+(ok?'ok':'ng'));
+    DB.inc(room+'/pl/'+pid+'/'+(ok?'ok':'ng'));cardFx(ok);
     if(ok){st.mine.ok++;st.mine.en++;$('qMsg').textContent='答對！';$('qMsg').className='msg ok';sOk();
       if(st.mine.en>=3){st.mine.en=0;st.mine.atk++;if(st.gm)gPick();save();draw();(st.gm?gMyAttack:myAttack)()}else{save();draw();setTimeout(deal,550)}}
     else{st.mine.ng++;if(st.pen&&st.mine.en>0)st.mine.en--;save();draw();
@@ -209,7 +248,7 @@ function student(){
     const exist=await DB.get(base+'/'+pid);if(exist)Object.assign(st.mine,exist,{g:G,nm:me.nm});await DB.set(base+'/'+pid,st.mine);
     show('battle');$('bOver').hidden=true;
     if(!sc){sc=Scene3D($('arena'));sc.onFrame=placeTags}
-    const heroes=[hero,...foes.map((X,i)=>H[X]!=null?H[X]:(hero+i+1)%4)];
+    const heroes=[hero,...foes.map((X,i)=>H[X]!=null?H[X]:(hero+i+1)%HEROES.length)];
     sc.setHeroes(...heroes);heroes.forEach((h,i)=>sc.setBuff(i,!!BF[order[i]]));
     drawPortrait($('mePor'),HEROES[hero]);$('meBuff').hidden=!BF[G];$('foeBuff').hidden=!BF[foes[0]];$('foeQi').hidden=true;
     const mul=X=>{const k=GMUL(N[X]||3);return `${N[X]||'?'} 人${k>1?'・攻擊 ×'+k:''}${X===SG?'・生命 ×'+SIEGE_HP:''}${BF[X]&&X===foes[1]?'・逆境加成':''}`};
@@ -227,7 +266,7 @@ function student(){
         if(n>0){st.seen[k]=x.atk||0;st.lastFrom=x.g;const to=[];if(SG&&x.g===SG){const o=st.seenTg[k]||{};Object.entries(x.tg||{}).forEach(([t,c])=>{for(let j=o[t]||0;j<c;j++)to.push(t)});st.seenTg[k]=Object.assign({},x.tg)}
           if(!st.done)for(let j=0;j<Math.min(n,3);j++)aq.push({from:x.g,nm:x.nm||'?',to:to[j]})}});
       st.all=v;gDraw();runQ()}));
-    bun.push(DB.on(room+'/res/'+rd+'/'+mid,w=>{if(w)gFinish(w)}));
+    bun.push(DB.on(room+'/res/'+rd+'/'+mid,w=>{if(w)gFinish(w)}));watchSw(rd,mid,()=>cur.order);
     deal();gDraw();
   }
   function gDraw(){if(!st||!st.gm)return;const B=Object.assign({},st.all,{[pid]:st.mine}),o=cur.order,hp=o.map(X=>gHpOf(B,st.M,X,st.dmg)),mx=o.map(X=>gMax(st.M,X));
@@ -274,11 +313,12 @@ const SAME_K_OK=false;
 const kName=k=>k?(/^\d+$/.test(k)?`第 ${k} 國`:(/國$/.test(k)?k:k+'國')):'';
 // ================= 教師 =================
 function teacher(){
-  let gs={},lastResT=0,gSet=new Set(),endT=new Set(),logs={},recSel=null,room=null,code=null,meta=null,pl={},mt={},bt={},res={},qs={},bank=null,un=[],rdUn=[],idleSince=null,mcL=0,lastW=0;
+  let swR={},cdSel=null,gs={},lastResT=0,gSet=new Set(),endT=new Set(),logs={},recSel=null,room=null,code=null,meta=null,pl={},mt={},bt={},res={},qs={},bank=null,un=[],rdUn=[],idleSince=null,mcL=0,lastW=0;
   const sx=document.createElement('script');sx.src='lib/xlsx.full.min.js';document.head.append(sx);
   let cfg={roster:ls.get('pk-roster',null),bank:ls.get('pk-bank',null),bankName:ls.get('pk-bankname',BANK_NAME)};
   const prev=ls.get('pk-teacher',null);if(prev&&prev.day===today())$('tResume').hidden=false;
-  $('tResume').onclick=()=>open(prev.code);
+  $('tResume').onclick=async()=>{const k='rooms/'+roomKey(prev.code),m=await DB.get(k+'/meta');
+    if(m&&m.st==='closed')await DB.update(k+'/meta',{st:m.end&&m.end>Date.now()?'play':(m.rd?'over':'lobby')});open(prev.code)};
   $('tTitle').textContent=TITLE;
   show('tsetup');summary();$('sTime').value=ls.get('pk-dur','15');$('sHits').value=ls.get('pk-dmg','25');
   $('sMode').value=ls.get('pk-mode','solo');const modeUI=()=>$('modeInfo').hidden=$('sMode').value!=='group';$('sMode').onchange=modeUI;modeUI();
@@ -294,9 +334,11 @@ function teacher(){
     try{
     await DB.set(k+'/meta',{st:'lobby',rd:0,mc:0,gm,dmg:+$('sHits').value,pen:$('sPen').checked,dur:+$('sTime').value,ts:Date.now()});ls.set('pk-dur',$('sTime').value);ls.set('pk-dmg',$('sHits').value);
     await DB.set(k+'/bank',cfg.bank||DEF_BANK);if(cfg.roster)await DB.set(k+'/roster',cfg.roster);
-    clearTimeout(to);$('rErr').textContent='';ls.set('pk-teacher',{code:c,day:today()});open(c)}
+    clearTimeout(to);$('rErr').textContent='';
+    const pv=ls.get('pk-teacher',null);if(pv&&pv.day===today()&&pv.code!==c)DB.update('rooms/'+roomKey(pv.code)+'/meta',{st:'closed'}).catch(()=>{});
+    ls.set('pk-teacher',{code:c,day:today()});open(c)}
     catch(err){clearTimeout(to);$('rErr').textContent='建立房間失敗：'+(err&&err.message||err)}};
-  $('tNew').onclick=()=>{un.forEach(f=>f());rdUn.forEach(f=>f());un=[];rdUn=[];room=null;summary();show('tsetup')};
+  $('tNew').onclick=()=>{if(room)DB.update(room+'/meta',{st:'closed'});un.forEach(f=>f());rdUn.forEach(f=>f());un=[];rdUn=[];room=null;summary();show('tsetup')};
   // ---- 名單與題庫設定 ----
   $('cfgOpen').onclick=$('tCfg').onclick=()=>{$('cfg').hidden=false;$('cErr').textContent='';cfgInfo()};
   function cfgInfo(){const r=cfg.roster;$('rText').value=r?Object.entries(r).sort((a,b)=>a[0]-b[0]).map(([s,x])=>[s,x.nm,x.k||'',x.g,x.lv].join('\t')).join('\n'):'';
@@ -345,15 +387,16 @@ function teacher(){
     try{const qr=qrcode(0,'M');qr.addData(url);qr.make();$('tQr').innerHTML=qr.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){$('tQr').textContent=''}
     un.push(DB.on(room+'/meta',m=>{if(!m)return;const ch=!meta||meta.rd!==m.rd;meta=m;if(ch)watchRd();$('tPair').textContent=m.st==='over'?'重新開始比賽':m.rd?'全班重新配對（第 '+(m.rd+1)+' 輪）':(m.gm?'開始小組 PK（第 1 輪・隨機分配）':'開始配對（第 1 輪・跨組同級）');$('tName').textContent=TITLE+'・教師畫面'+(m.gm?'（小組 PK）':'');$('tAutoL').textContent=m.gm?'每輪結束自動進入下一輪':'自動幫空閒同學配對'}));
     un.push(DB.on(room+'/gs',v=>{gs=v||{};render()}));
-    un.push(DB.on(room+'/pl',v=>{pl=v||{};render()}));
+    un.push(DB.on(room+'/pl',v=>{pl=v||{};render();renderCards()}));
     un.push(DB.on(room+'/bank',v=>{bank=Array.isArray(v)&&v.length?v:DEF_BANK;renderMiss()}));
     un.push(DB.on(room+'/qs',v=>{qs=v||{};renderMiss()}));
     un.push(DB.on(room+'/log',v=>{logs=v||{};if(!$('rec').hidden)renderRec()}));
     un.push(DB.on(room+'/roster',v=>{if(v){cfg.roster=v;ls.set('pk-roster',v)}}));
   }
-  function watchRd(){rdUn.forEach(f=>f());rdUn=[];mt={};bt={};res={};if(!meta.rd)return render();
+  function watchRd(){rdUn.forEach(f=>f());rdUn=[];mt={};bt={};res={};swR={};if(!meta.rd)return render();
     rdUn.push(DB.on(room+'/mt/'+meta.rd,v=>{mt=v||{};settleG();render()}));
     rdUn.push(DB.on(room+'/bt/'+meta.rd,v=>{bt=v||{};render()}));
+    rdUn.push(DB.on(room+'/sw/'+meta.rd,v=>{swR=v||{};render()}));
     rdUn.push(DB.on(room+'/res/'+meta.rd,v=>{const n0=Object.keys(res).length;res=v||{};if(Object.keys(res).length>n0)lastResT=Date.now();settleG();render()}))}
   // ---- 小組 PK（教師）----
   function settleG(){if(!meta||!meta.gm)return;Object.entries(res).forEach(([k,w])=>{const m=mt[k],key=meta.rd+'/'+k;if(!m||!m.t||gSet.has(key))return;gSet.add(key);gSettle(room,key,w,m)})}
@@ -457,12 +500,12 @@ function teacher(){
   function render(){if(!meta)return;const dmg=mDmg(meta);
     const ids=Object.keys(mt).sort().reverse();const live=ids.filter(k=>!res[k]),done=ids.filter(k=>res[k]);
     $('tMhd').textContent=(meta.rd?`第 ${meta.rd} 輪・對戰中 ${live.length} 組・已完成 ${done.length} 場`:'對戰中')+(meta.gm&&meta.sg?`・聯軍合攻${kNm(meta.sg)}`:'');
-    if(meta.rd&&meta.gm)$('tMatches').innerHTML=[...live,...done.slice(0,12)].map(k=>{const m=mt[k],b=bt[k]||{},w=res[k],T=m.t||[],N=m.n||{},BF=m.b||{};
+    if(meta.rd&&meta.gm)$('tMatches').innerHTML=[...live,...done.slice(0,12)].map(k=>{const m=Object.assign({},mt[k],{sw:swR[k]||{}}),b=bt[k]||{},w=res[k],T=m.t||[],N=m.n||{},BF=m.b||{};
       if(!w&&!endT.has(meta.rd+'/'+k)){const ww=gWinner(b,m,dmg);if(ww){endT.add(meta.rd+'/'+k);DB.tx(room+'/res/'+meta.rd+'/'+k,r=>r?undefined:ww)}}
       const side=X=>{const hp=gHpOf(b,m,X,dmg),k=GMUL(N[X]||3),won=w&&gWon(m,w,X);return `<div class="side ${hp<=0&&!won?'ko':''}"><span>${won?'<span class="w">勝 </span>':''}${esc(gLab(X))}<span class="gn">${N[X]||0}人${k>1?'・×'+k:''}${X===m.s?'・血×'+SIEGE_HP:''}</span>${BF[X]?'<span class="buffb">加成</span>':''}</span><div class="gauge"><i style="width:${hp/gMax(m,X)*100}%"></i></div></div>`};
       return `<div class="mt ${w?'done':''}">${m.s?`<div class="small">聯軍合攻 ${esc(gShort(m.s))}</div>`:T.length>2?'<div class="small">三組混戰</div>':''}${T.map(side).join('')}</div>`}).join('')||'<p class="small">目前沒有對戰。</p>';
     else if(meta.rd)$('tMatches').innerHTML=[...live,...done.slice(0,12)].map(k=>{const m=mt[k],b=bt[k]||{},w=res[k];
-      const side=(id,o)=>{const me=b[id]||{},op=b[o]||{},mx=me.buff?120:100,hp=Math.max(0,mx-(op.atk||0)*dmg*(op.buff?1.3:1));
+      const side=(id,o)=>{const me=b[id]||{},op=b[o]||{},mx=me.buff?120:100,hp=Math.max(0,Math.min(mx,mx-(op.atk||0)*dmg*(op.buff?1.3:1)+(me.hl||0)-((swR[k]||{})[id]||0)));
         const g=pl[id]&&(pl[id].g||pl[id].k)?`<span class="grp">${esc(pl[id].k?kName(pl[id].k)+' ':'')}${esc(pl[id].g?pl[id].g+'組':'')}${esc(pl[id].lv||'')}</span>`:'';
         return `<div class="side"><span>${w===id?'<span class="w">勝 </span>':''}${esc(nm(id))}${g}${me.buff?'<span class="buffb">加成</span>':''}</span><div class="gauge"><i style="width:${hp/mx*100}%"></i></div></div>`};
       return `<div class="mt ${w?'done':''}">${side(m.a,m.b)}${side(m.b,m.a)}</div>`}).join('')||'<p class="small">目前沒有對戰。</p>';
@@ -477,7 +520,7 @@ function teacher(){
       const top=Math.max(0,...Object.values(K).map(x=>x.w)),gh=Object.keys(K).map(k=>`<div class="${K[k].w===top&&top>0?'lead':''}"><span>${esc(k?kNm(k):'未分國')}</span><b>${K[k].w}<i> 勝</i></b><small>${K[k].l} 敗・${K[k].on}/${K[k].n} 組在線${meta.sg===k?'・遭合攻':''}</small></div>`).join('');
       $('tG3').innerHTML=gh;$('tFinal').innerHTML=gh;return}
     $('tRankT').textContent='排行榜';if($('tRankH').innerHTML!==RANK_H)$('tRankH').innerHTML=RANK_H;
-    $('tRank').innerHTML=rows.map((r,i)=>`<tr><td>${i+1}</td><td><span class="dot ${r.on?'':'no'}"></span>${esc(r.seat)}號 ${esc(r.nm)}${r.buff?'<span class="buffb">加成</span>':''}</td><td>${esc([r.k,r.g].filter(Boolean).join('-'))}</td><td>${esc(r.lv||'')}</td><td class="r">${r.w||0}</td><td class="r">${r.l||0}</td><td class="r">${r.n?Math.round((r.ok||0)/r.n*100)+'%':'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="small">等待同學加入……</td></tr>';
+    $('tRank').innerHTML=rows.map((r,i)=>`<tr><td>${i+1}</td><td><span class="dot ${r.on?'':'no'}"></span>${esc(r.seat)}號 ${esc(r.nm)}${r.buff?'<span class="buffb">加成</span>':''}${cdTxt(r)?'<span class="cardb">卡</span>':''}</td><td>${esc([r.k,r.g].filter(Boolean).join('-'))}</td><td>${esc(r.lv||'')}</td><td class="r">${r.w||0}</td><td class="r">${r.l||0}</td><td class="r">${r.n?Math.round((r.ok||0)/r.n*100)+'%':'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="small">等待同學加入……</td></tr>';
     const useK=(cfg.roster&&Object.values(cfg.roster).some(x=>x.k))||rows.some(r=>r.k),key=r=>useK?r.k:r.g,lab=g=>useK?kName(g):`第 ${g} 組`;
     const G={};const rg=cfg.roster?Object.values(cfg.roster).map(key).filter(Boolean):[];(rg.length?rg:['1','2','3']).forEach(g=>G[g]=G[g]||{w:0,l:0,n:0,on:0});
     rows.forEach(r=>{const g=key(r);if(!g)return;G[g]=G[g]||{w:0,l:0,n:0,on:0};G[g].w+=r.w||0;G[g].l+=r.l||0;G[g].n++;if(r.on)G[g].on++});
@@ -493,7 +536,28 @@ function teacher(){
     $('recBody').innerHTML=R.map(r=>`<tr data-k="${r.k}" class="${recSel===r.k?'sel':''}"><td>${esc(r.p.seat)}</td><td>${esc(r.p.nm)}</td><td>${esc([r.p.k,r.p.g].filter(Boolean).join('-'))}</td><td class="r">${r.n}</td><td class="r">${r.ok}</td><td class="r">${r.ng}</td><td class="r">${r.n?Math.round(r.ok/r.n*100)+'%':'—'}</td><td class="r">${r.W.length}</td></tr>`).join('')||'<tr><td colspan="8" class="small">還沒有作答紀錄。</td></tr>';
     const s=R.find(r=>r.k===recSel);
     $('recDet').innerHTML=s?`<h3>${esc(s.p.seat)}號 ${esc(s.p.nm)} 的錯題（${s.W.length} 題）</h3>`+(s.W.length?'<ol>'+s.W.map(w=>`<li>${esc(w.s)}<br><span class="small">答錯 ${w.n} 次・學生答：${esc(w.my.join('、'))}・正解：</span><span class="okc">${esc(w.c)}</span></li>`).join('')+'</ol>':'<p class="small">沒有錯題。</p>'):'<p class="small">點左邊表格中的同學，可以看他的錯題。</p>'}
-  $('tRec').onclick=()=>{$('rec').hidden=false;renderRec()};$('recClose').onclick=()=>$('rec').hidden=true;
+  $('tRec').onclick=()=>{$('rec').hidden=false;renderRec()};
+  // ---- 錦囊卡（教師）----
+  const accOf=p=>{const n=(p.ok||0)+(p.ng||0);return n?(p.ok||0)/n:null},pct=a=>a==null?'—':Math.round(a*100)+'%';
+  const cdTxt=p=>Object.keys(CARDS).filter(t=>((p.cd||{})[t]||0)>0).map(t=>`${CARDS[t].nm} ${p.cd[t]}`).join('、');
+  const cdBtns=(attr,dis)=>Object.keys(CARDS).map(t=>`<button class="btn gray cdb" ${attr} data-t="${t}" ${dis?'disabled':''}>${CARDS[t].nm}</button>`).join('');
+  function giveCard(id,t,via){const p=pl[id];if(!p)return;DB.set(room+'/pl/'+id+'/cd/'+t,CARDS[t].n);
+    DB.set(room+'/cdl/'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),{t,id,seat:p.seat,nm:p.nm,via:via||'',ts:Date.now()});
+    $('cdMsg').textContent=`已發「${CARDS[t].nm}」給 ${via?esc(gLab(via))+' 的 ':''}${p.seat}號 ${p.nm}（${CARDS[t].d}）。`}
+  function renderCards(){if($('cards').hidden)return;const R=Object.entries(pl).map(([id,p])=>({id,p,a:accOf(p),n:(p.ok||0)+(p.ng||0)})).sort((x,y)=>(x.a??2)-(y.a??2)||x.p.seat-y.p.seat);
+    let h='';
+    if(meta&&meta.gm){const I=groupsInfo(),G=Object.values(I).map(o=>{const ok=o.mem.reduce((t,id)=>t+(pl[id].ok||0),0),n=o.mem.reduce((t,id)=>t+(pl[id].ok||0)+(pl[id].ng||0),0);return {...o,a:n?ok/n:null,bc:o.mem.filter(id=>pl[id].lv!=='A')}}).sort((x,y)=>(x.a??2)-(y.a??2));
+      h+='<h3 class="h3">發給小組（由組內 B／C 級答對率最低的同學使用）</h3><table><thead><tr><th>小組</th><th class="r">答對率</th><th>可用卡的組員</th><th></th></tr></thead><tbody>'+
+        G.map(g=>`<tr><td>${esc(gLab(g.G))}</td><td class="r ${g.a!=null&&g.a<.6?'lowa':''}">${pct(g.a)}</td><td class="small">${g.bc.map(id=>esc(pl[id].seat+'號'+pl[id].nm+'('+(pl[id].lv||'-')+')')).join('、')||'沒有 B／C 級同學'}</td><td>${cdBtns(`data-g="${esc(g.G)}"`,!g.bc.length)}</td></tr>`).join('')+'</tbody></table>'}
+    h+='<h3 class="h3">發給個人（依答對率由低到高）</h3><table><thead><tr><th>同學</th><th>國-組</th><th>級</th><th class="r">答對率</th><th>持有中</th><th></th></tr></thead><tbody>'+
+      R.map(r=>`<tr><td><span class="dot ${r.p.on?'':'no'}"></span>${esc(r.p.seat)}號 ${esc(r.p.nm)}</td><td>${esc([r.p.k,r.p.g].filter(Boolean).join('-'))}</td><td>${esc(r.p.lv||'')}</td><td class="r ${r.a!=null&&r.a<.6?'lowa':''}">${pct(r.a)}<span class="small">（${r.n}題）</span></td><td class="small">${esc(cdTxt(r.p))}</td><td>${r.p.lv==='A'?'<span class="small">A 級不能使用卡片</span>':cdBtns(`data-id="${r.id}"`)}</td></tr>`).join('')+'</tbody></table>';
+    $('cdBody').innerHTML=h||'<p class="small">還沒有同學加入。</p>'}
+  $('tCard').onclick=()=>{$('cards').hidden=false;$('cdMsg').textContent='';renderCards()};$('cdClose').onclick=()=>$('cards').hidden=true;
+  $('cdBody').onclick=e=>{const b=e.target.closest('button.cdb');if(!b||b.disabled)return;const t=b.dataset.t;
+    if(b.dataset.id)return giveCard(b.dataset.id,t);
+    const G=b.dataset.g,I=groupsInfo()[G];if(!I)return;
+    const c=I.mem.filter(id=>pl[id].lv!=='A').sort((x,y)=>(pl[y].on?1:0)-(pl[x].on?1:0)||(accOf(pl[x])??2)-(accOf(pl[y])??2));
+    if(!c.length)return $('cdMsg').textContent='這一組沒有 B／C 級同學，不能使用卡片。';giveCard(c[0],t,G)};$('recClose').onclick=()=>$('rec').hidden=true;
   $('recBody').onclick=e=>{const tr=e.target.closest('tr[data-k]');if(tr){recSel=tr.dataset.k;renderRec()}};
   $('recXls').onclick=$('tOverXls').onclick=()=>{if(!window.XLSX)return alert('工具還在載入，請幾秒後再試。');const R=recRows(),wb=XLSX.utils.book_new(),T=t=>new Date(t).toLocaleTimeString('zh-TW',{hour12:false});
     const add=(rows,name,w)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,name)};
