@@ -226,7 +226,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     <p class="sub" id="tTitle"></p>
     <div class="row" style="grid-template-columns:1fr 1fr">
       <label>對戰方式<select id="sMode"><option value="solo">個人 1 對 1</option><option value="group">小組 PK（全組一起打）</option></select></label>
-      <label>擊倒對手需攻擊<select id="sHits"><option value="3">3 次（快）</option><option value="4" selected>4 次（標準）</option><option value="5">5 次（長）</option></select></label>
+      <label>每次攻擊扣的血量<select id="sHits"><option value="25" selected>25</option><option value="35">35</option><option value="40">40</option><option value="45">45</option><option value="50">50</option></select></label>
 
     </div>
     <div class="row" style="grid-template-columns:1fr 1fr">
@@ -295,10 +295,10 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
 <script src="lib/firebase-database-compat.js"></script>
 <script src="lib/qrcode.js"></script>
 <script>window.onerror=(m,u,l)=>{const e=document.getElementById("rErr");if(e)e.textContent="程式錯誤："+m+"（"+(u||"").split("/").pop()+":"+l+"）"};</script>
-<script src="config.js?v=20261216b"></script>
-<script src="data.js?v=20261216b"></script>
-<script src="scene.js?v=20261216b"></script>
-<script src="net.js?v=20261216b"></script>
-<script src="app.js?v=20261216b"></script>
+<script src="config.js?v=20261216c"></script>
+<script src="data.js?v=20261216c"></script>
+<script src="scene.js?v=20261216c"></script>
+<script src="net.js?v=20261216c"></script>
+<script src="app.js?v=20261216c"></script>
 </body>
 </html>

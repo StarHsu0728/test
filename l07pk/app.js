@@ -12,6 +12,7 @@ const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){re
 const show=id=>document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));
 const LV=['A','B','C'];
 const BUFF_HP=1.2,BUFF_ATK=1.3;
+const mDmg=m=>+(m&&m.dmg)||100/((m&&m.hits)||4); // 每次攻擊扣的血量（舊房間沿用「擊倒需幾次」）
 // ---- 小組 PK 共用 ----
 const GHP=300,GMUL=n=>n<=1?2.5:n===2?1.5:1; // 每組 300 血；2 人小組攻擊 ×1.5、1 人 ×2.5
 const gidOf=p=>p&&p.g?String(p.k||'').replace(/[.#$\[\]\/_]/g,'')+'_'+String(p.g).replace(/[.#$\[\]\/]/g,''):'';
@@ -113,8 +114,8 @@ function student(){
     const opp=bot?{nm:'電腦武將',hero:(mid.charCodeAt(mid.length-1)+1)%4}:(await DB.get(room+'/pl/'+oppId))||{nm:'對手',hero:1};
     const myRec=(await DB.get(room+'/pl/'+pid))||{};
     cur={rd,mid,oppId,bot,amA:m.a===pid};
-    const base=room+'/bt/'+rd+'/'+mid,hits=meta.hits||4;
-    st={base,dmg:100/hits,pen:meta.pen!==false,deck:[],q:null,lock:false,busy:false,
+    const base=room+'/bt/'+rd+'/'+mid,dmg0=mDmg(meta);
+    st={base,dmg:dmg0,pen:meta.pen!==false,deck:[],q:null,lock:false,busy:false,
         mine:{atk:0,en:0,ok:0,ng:0,buff:!!myRec.buff},opp:{atk:0,en:0},seenOpp:null,done:false,opp_:opp};
     const exist=await DB.get(base+'/'+pid);if(exist)Object.assign(st.mine,exist);else await DB.set(base+'/'+pid,st.mine);
     show('battle');$('bOver').hidden=true;$('foe2Box').hidden=true;$('tag2').hidden=true;$('meInfo').hidden=true;$('foeQi').hidden=false;$('foeOff').className='off';
@@ -124,7 +125,7 @@ function student(){
     drawPortrait($('tag0').querySelector('img'),HEROES[hero]);drawPortrait($('tag1').querySelector('img'),HEROES[opp.hero]);
     $('meName').textContent=me.nm;$('foeName').textContent=opp.nm;$('tag0').querySelector('b').textContent=me.nm;$('tag1').querySelector('b').textContent=opp.nm;
     $('meBuff').hidden=!st.mine.buff;
-    $('bRound').textContent=`第 ${rd} 輪・擊倒需 ${hits} 次攻擊`;
+    $('bRound').textContent=`第 ${rd} 輪・每次攻擊扣 ${Math.round(dmg0)} 血`;
     say((st.mine.buff?'逆境加成！':'')+'對手：'+opp.nm,1600);
     snd('shake',.7);if(st.mine.buff)setTimeout(()=>snd('magic',.8),1300);
     bun.push(DB.on(base,v=>{v=v||{};const o=v[oppId]||{atk:0,en:0};
@@ -202,8 +203,8 @@ function student(){
     const T=(m.t||[]).slice(),G=me.gid,SG=m.s||null,foes=T.filter(x=>x!==G).sort((a,b)=>(b===SG)-(a===SG)),order=[G,...foes],H=m.h||{},N=m.n||{},BF=m.b||{},M={t:T,n:N,b:BF,s:SG};
     const isS=SG===G,ally=SG&&!isS?foes.find(x=>x!==SG):null;
     cur={rd,mid,gm:true,T,order,ally};
-    const base=room+'/bt/'+rd+'/'+mid,hits=meta.hits||4;
-    st={gm:true,base,dmg:100/hits,pen:meta.pen!==false,deck:[],q:null,lock:false,busy:false,
+    const base=room+'/bt/'+rd+'/'+mid;
+    st={gm:true,base,dmg:mDmg(meta),pen:meta.pen!==false,deck:[],q:null,lock:false,busy:false,
         mine:{atk:0,en:0,ok:0,ng:0,g:G,nm:me.nm},all:{},seen:null,ko:{},koA:{},done:false,dead:false,ended:false,N,BF,M,lastFrom:null};
     const exist=await DB.get(base+'/'+pid);if(exist)Object.assign(st.mine,exist,{g:G,nm:me.nm});await DB.set(base+'/'+pid,st.mine);
     show('battle');$('bOver').hidden=true;
@@ -279,7 +280,7 @@ function teacher(){
   const prev=ls.get('pk-teacher',null);if(prev&&prev.day===today())$('tResume').hidden=false;
   $('tResume').onclick=()=>open(prev.code);
   $('tTitle').textContent=TITLE;
-  show('tsetup');summary();$('sTime').value=ls.get('pk-dur','15');
+  show('tsetup');summary();$('sTime').value=ls.get('pk-dur','15');$('sHits').value=ls.get('pk-dmg','25');
   $('sMode').value=ls.get('pk-mode','solo');const modeUI=()=>$('modeInfo').hidden=$('sMode').value!=='group';$('sMode').onchange=modeUI;modeUI();
   const RANK_H=$('tRankH').innerHTML;
   function summary(){const r=cfg.roster,b=cfg.bank||DEF_BANK;
@@ -291,7 +292,7 @@ function teacher(){
     $('rErr').textContent='建立中…';
     const to=setTimeout(()=>{$('rErr').textContent='連線較慢，仍在嘗試……若超過 30 秒還停在這裡，請重新整理網頁再試。'},10000);
     try{
-    await DB.set(k+'/meta',{st:'lobby',rd:0,mc:0,gm,hits:+$('sHits').value,pen:$('sPen').checked,dur:+$('sTime').value,ts:Date.now()});ls.set('pk-dur',$('sTime').value);
+    await DB.set(k+'/meta',{st:'lobby',rd:0,mc:0,gm,dmg:+$('sHits').value,pen:$('sPen').checked,dur:+$('sTime').value,ts:Date.now()});ls.set('pk-dur',$('sTime').value);ls.set('pk-dmg',$('sHits').value);
     await DB.set(k+'/bank',cfg.bank||DEF_BANK);if(cfg.roster)await DB.set(k+'/roster',cfg.roster);
     clearTimeout(to);$('rErr').textContent='';ls.set('pk-teacher',{code:c,day:today()});open(c)}
     catch(err){clearTimeout(to);$('rErr').textContent='建立房間失敗：'+(err&&err.message||err)}};
@@ -453,7 +454,7 @@ function teacher(){
   $('mPlay').onclick=()=>{if(!bgm)return $('mFile').click();if(bgm.paused)bgmPlay();else{bgm.pause();$('mPlay').textContent='▶ 播放'}};
   $('mVol').oninput=()=>{if(bgm)bgm.volume=+$('mVol').value};
   function fade(a,b,ms,done){const t0=performance.now();(function f(){const p=Math.min(1,(performance.now()-t0)/ms);if(bgm)bgm.volume=a+(b-a)*p;if(p<1)requestAnimationFrame(f);else done&&done()})()}
-  function render(){if(!meta)return;const hits=meta.hits||4,dmg=100/hits;
+  function render(){if(!meta)return;const dmg=mDmg(meta);
     const ids=Object.keys(mt).sort().reverse();const live=ids.filter(k=>!res[k]),done=ids.filter(k=>res[k]);
     $('tMhd').textContent=(meta.rd?`第 ${meta.rd} 輪・對戰中 ${live.length} 組・已完成 ${done.length} 場`:'對戰中')+(meta.gm&&meta.sg?`・聯軍合攻${kNm(meta.sg)}`:'');
     if(meta.rd&&meta.gm)$('tMatches').innerHTML=[...live,...done.slice(0,12)].map(k=>{const m=mt[k],b=bt[k]||{},w=res[k],T=m.t||[],N=m.n||{},BF=m.b||{};
