@@ -68,6 +68,7 @@ input,select{font-size:18px;padding:8px 10px;border:3px solid #0d0f22;border-rad
 .tag .bar i{display:block;height:100%;background:var(--hp);transition:width .4s}
 .tag.foe .bar i{background:var(--red)}
 .tag[hidden]{display:none}
+.tag.ally .bar i{background:var(--hp)}.foebox.ally .gauge i{background:linear-gradient(#8af07a,var(--hp2))}
 .tag b{position:absolute;top:-18px;left:36px;font-size:13px;color:#fff;text-shadow:1px 1px 0 #000,-1px 1px 0 #000}
 .pop{position:absolute;z-index:4;font:900 34px/1 "Noto Sans TC";color:#fff2a0;text-shadow:3px 3px 0 #7a1a10;pointer-events:none;animation:pop 1s forwards;transform:translate(-50%,0)}
 @keyframes pop{0%{opacity:0;margin-top:20px}20%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-50px}}
@@ -232,7 +233,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
       <label>遊戲時間<select id="sTime"><option value="5">5 分鐘</option><option value="10">10 分鐘</option><option value="15" selected>15 分鐘</option><option value="20">20 分鐘</option><option value="25">25 分鐘</option><option value="30">30 分鐘</option><option value="40">40 分鐘</option></select></label>
       <label>背景音樂（只在老師電腦播放）<input type="file" id="sMusic" accept="audio/*"></label>
     </div>
-    <p class="small" id="modeInfo" style="margin:-4px 0 10px" hidden>小組 PK：每組 300 血，同一國不互打。第 1 輪隨機分配，之後依勝率相近配對；組數是單數時，有一場是三組混戰（答對出招會同時打另外兩組）。2 人小組攻擊 ×1.5、1 人小組攻擊 ×2.5。小組連輸 3 場得到逆境加成（生命 +20%、攻擊 +30%），贏 2 場後取消。需要分組名單。</p>
+    <p class="small" id="modeInfo" style="margin:-4px 0 10px" hidden>小組 PK：每組 300 血，同一國不互打。第 1 輪隨機分配，之後依勝率相近配對；組數是單數時，有一場是三組混戰（答對出招會同時打另外兩組）。2 人小組攻擊 ×1.5、1 人小組攻擊 ×2.5。小組連輸 3 場得到逆境加成（生命 +20%、攻擊 +30%），贏 2 場後取消。某一國的勝場比另外兩國都多 2 場以上時，下一輪由另外兩國的小組聯手合攻該國小組（該國小組生命 ×1.5，每次出招只打血量較少的一組聯軍）。需要分組名單。</p>
     <p class="small" id="musicInfo" style="margin:-4px 0 10px"></p>
     <label style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><input type="checkbox" id="sPen" checked style="width:24px;min-height:24px">答錯扣一格氣</label>
     <div class="cfgsum" id="cfgSum"></div>
@@ -294,10 +295,10 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
 <script src="lib/firebase-database-compat.js"></script>
 <script src="lib/qrcode.js"></script>
 <script>window.onerror=(m,u,l)=>{const e=document.getElementById("rErr");if(e)e.textContent="程式錯誤："+m+"（"+(u||"").split("/").pop()+":"+l+"）"};</script>
-<script src="config.js?v=20261214b"></script>
-<script src="data.js?v=20261214b"></script>
-<script src="scene.js?v=20261214b"></script>
-<script src="net.js?v=20261214b"></script>
-<script src="app.js?v=20261214b"></script>
+<script src="config.js?v=20261216b"></script>
+<script src="data.js?v=20261216b"></script>
+<script src="scene.js?v=20261216b"></script>
+<script src="net.js?v=20261216b"></script>
+<script src="app.js?v=20261216b"></script>
 </body>
 </html>

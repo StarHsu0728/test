@@ -21,11 +21,22 @@ const gLab=G=>{const {k,g}=gParts(G);return (k?kNm(k)+' ':'')+'第 '+g+' 組'};
 const gShort=G=>{const {k,g}=gParts(G);return (k||'')+g+'組'};
 // 某組剩餘血量：比賽中不屬於這組的每位同學的攻擊次數 × 每擊傷害 × 他那組的人數倍率
 // 逆境加成（bf[組]=true）：該組生命 +20%、攻擊 +30%，加成狀態在配對時就固定
-const gMax=(bf,G)=>GHP*((bf||{})[G]?BUFF_HP:1),gHit=(n,bf,G,dmg)=>dmg*GMUL((n||{})[G]||3)*((bf||{})[G]?BUFF_ATK:1);
-const gHpOf=(B,n,G,dmg,bf)=>Math.max(0,gMax(bf,G)-Object.values(B||{}).reduce((d,x)=>x&&x.g&&x.g!==G?d+(x.atk||0)*gHit(n,bf,x.g,dmg):d,0));
+// 合攻（M.s＝被合攻的小組）：某國勝場比另外兩國都多 2 場以上時，另外兩國的小組聯手只打該國小組，該國小組生命 ×1.5
+const SIEGE_HP=1.5;
+const gSide=(M,G)=>M&&M.s?(G===M.s?'S':'A'):G; // 同一陣營不互相傷害
+const gMax=(M,G)=>GHP*(((M||{}).b||{})[G]?BUFF_HP:1)*((M||{}).s===G?SIEGE_HP:1);
+const gHit=(M,G,dmg)=>dmg*GMUL(((M||{}).n||{})[G]||3)*(((M||{}).b||{})[G]?BUFF_ATK:1);
+// 合攻戰中，被合攻小組每次出招只打一組聯軍（記在 tg：{目標組: 次數}）
+const gHpOf=(B,M,G,dmg)=>Math.max(0,gMax(M,G)-Object.values(B||{}).reduce((d,x)=>{if(!x||!x.g||gSide(M,x.g)===gSide(M,G))return d;
+  const n=M&&M.s&&x.g===M.s?((x.tg||{})[G]||0):(x.atk||0);return d+n*gHit(M,x.g,dmg)},0));
+// 勝方：只剩一個陣營還有血就結束。合攻戰中聯軍獲勝記為 '#A'
+const gWinner=(B,M,dmg,last)=>{const T=M.t||[],al=T.filter(X=>gHpOf(B,M,X,dmg)>0),sd=[...new Set(al.map(X=>gSide(M,X)))];if(sd.length>1||!T.length)return null;
+  const w=sd.length?sd[0]:gSide(M,last&&T.includes(last)?last:T[0]);return M.s?(w==='S'?M.s:'#A'):w};
+const gWon=(M,w,G)=>w===G||(w==='#A'&&!!M.s&&G!==M.s);
+const gWLab=(M,w)=>w==='#A'?'聯軍（'+(M.t||[]).filter(X=>X!==M.s).map(gShort).join('、')+'）':gLab(w);
 // 小組勝敗結算（以 lastM 防止重複計算，學生與老師都會呼叫）。連輸 3 場得到逆境加成，加成後贏 2 場取消。
-const gSettle=(room,mid,w,T)=>Promise.all((T||[]).map(G=>DB.tx(room+'/gs/'+G,r=>{r=r||{};if(r.lastM===mid)return r;r.lastM=mid;
-  if(G===w){r.w=(r.w||0)+1;r.ls=0;if(r.buff){r.bw=(r.bw||0)+1;if(r.bw>=2){r.buff=false;r.bw=0}}}
+const gSettle=(room,mid,w,M)=>Promise.all((M.t||[]).map(G=>DB.tx(room+'/gs/'+G,r=>{r=r||{};if(r.lastM===mid)return r;r.lastM=mid;
+  if(gWon(M,w,G)){r.w=(r.w||0)+1;r.ls=0;if(r.buff){r.bw=(r.bw||0)+1;if(r.bw>=2){r.buff=false;r.bw=0}}}
   else{r.l=(r.l||0)+1;r.ls=(r.ls||0)+1;if(r.ls>=3&&!r.buff){r.buff=true;r.bw=0;r.ls=0}}return r})));
 // 答案比對：去空白、全形轉半形、去一聲符號
 const norm=s=>String(s??'').normalize('NFKC').replace(/[\sˉ　]/g,'').toLowerCase();
@@ -155,7 +166,7 @@ function student(){
      DB.set(room+'/log/'+pid+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),{i:qi,s:q.s,c:q.a,ok:ok?1:0,a:my||'',t:Date.now()})}
     DB.inc(room+'/pl/'+pid+'/'+(ok?'ok':'ng'));
     if(ok){st.mine.ok++;st.mine.en++;$('qMsg').textContent='答對！';$('qMsg').className='msg ok';sOk();
-      if(st.mine.en>=3){st.mine.en=0;st.mine.atk++;save();draw();(st.gm?gMyAttack:myAttack)()}else{save();draw();setTimeout(deal,550)}}
+      if(st.mine.en>=3){st.mine.en=0;st.mine.atk++;if(st.gm)gPick();save();draw();(st.gm?gMyAttack:myAttack)()}else{save();draw();setTimeout(deal,550)}}
     else{st.mine.ng++;if(st.pen&&st.mine.en>0)st.mine.en--;save();draw();
       if(q.t==='fill')$('qAns').textContent='正確答案：'+String(q.a).split(/[／\/|｜]/)[0];
       $('qMsg').textContent='答錯，2 秒後換題';$('qMsg').className='msg ng';sNg();setTimeout(()=>{if(!st.done&&!st.dead)deal()},q.t==='fill'?2600:2000)}
@@ -188,60 +199,67 @@ function student(){
   // ---- 小組 PK（學生）----
   async function startGroup(rd,mid,m){if(meta&&meta.st==='over')return;
     bun.forEach(f=>f());bun=[];stopBot();aq.length=0;aqT=0;
-    const T=(m.t||[]).slice(),G=me.gid,foes=T.filter(x=>x!==G),order=[G,...foes],H=m.h||{},N=m.n||{},BF=m.b||{};
-    cur={rd,mid,gm:true,T,order};
+    const T=(m.t||[]).slice(),G=me.gid,SG=m.s||null,foes=T.filter(x=>x!==G).sort((a,b)=>(b===SG)-(a===SG)),order=[G,...foes],H=m.h||{},N=m.n||{},BF=m.b||{},M={t:T,n:N,b:BF,s:SG};
+    const isS=SG===G,ally=SG&&!isS?foes.find(x=>x!==SG):null;
+    cur={rd,mid,gm:true,T,order,ally};
     const base=room+'/bt/'+rd+'/'+mid,hits=meta.hits||4;
     st={gm:true,base,dmg:100/hits,pen:meta.pen!==false,deck:[],q:null,lock:false,busy:false,
-        mine:{atk:0,en:0,ok:0,ng:0,g:G,nm:me.nm},all:{},seen:null,ko:{},koA:{},done:false,dead:false,ended:false,N,BF,lastFrom:null};
+        mine:{atk:0,en:0,ok:0,ng:0,g:G,nm:me.nm},all:{},seen:null,ko:{},koA:{},done:false,dead:false,ended:false,N,BF,M,lastFrom:null};
     const exist=await DB.get(base+'/'+pid);if(exist)Object.assign(st.mine,exist,{g:G,nm:me.nm});await DB.set(base+'/'+pid,st.mine);
     show('battle');$('bOver').hidden=true;
     if(!sc){sc=Scene3D($('arena'));sc.onFrame=placeTags}
     const heroes=[hero,...foes.map((X,i)=>H[X]!=null?H[X]:(hero+i+1)%4)];
     sc.setHeroes(...heroes);heroes.forEach((h,i)=>sc.setBuff(i,!!BF[order[i]]));
     drawPortrait($('mePor'),HEROES[hero]);$('meBuff').hidden=!BF[G];$('foeBuff').hidden=!BF[foes[0]];$('foeQi').hidden=true;
-    const mul=X=>{const k=GMUL(N[X]||3);return `${N[X]||'?'} 人${k>1?'・攻擊 ×'+k:''}${BF[X]&&X===foes[1]?'・逆境加成':''}`};
+    const mul=X=>{const k=GMUL(N[X]||3);return `${N[X]||'?'} 人${k>1?'・攻擊 ×'+k:''}${X===SG?'・生命 ×'+SIEGE_HP:''}${BF[X]&&X===foes[1]?'・逆境加成':''}`};
     $('meName').textContent=gLab(G);$('meInfo').textContent='你：'+me.nm+'・本組 '+mul(G);$('meInfo').hidden=false;
     $('foe2Box').hidden=foes.length<2;$('tag2').hidden=foes.length<2;
     [['foePor','foeName','foeOff'],['foe2Por','foe2Name','foe2Off']].forEach(([p,n,o],i)=>{const X=foes[i];if(!X)return;
-      drawPortrait($(p),HEROES[heroes[i+1]]);$(n).textContent=gLab(X);$(o).textContent=mul(X);$(o).className='ginfo'});
+      drawPortrait($(p),HEROES[heroes[i+1]]);$(n).textContent=(X===ally?'友軍・':'')+gLab(X);$(o).textContent=mul(X);$(o).className='ginfo'});
+    $('foe2Box').classList.toggle('ally',!!ally);$('tag2').classList.toggle('foe',!ally);$('tag2').classList.toggle('ally',!!ally);
     heroes.forEach((h,i)=>{const t=$('tag'+i);drawPortrait(t.querySelector('img'),HEROES[h]);t.querySelector('b').textContent=gShort(order[i])});
-    $('bRound').textContent=`第 ${rd} 輪・小組 PK${foes.length>1?'・三組混戰':''}・每組 ${GHP} 血`;
-    say((BF[G]?'逆境加成！':'')+(foes.length>1?'三組混戰！':'')+'對手：'+foes.map(gShort).join('、'),1800);snd('shake',.7);if(BF[G])setTimeout(()=>snd('magic',.8),1300);
+    $('bRound').textContent=SG?`第 ${rd} 輪・合攻戰・${gShort(SG)} 生命 ×${SIEGE_HP}`:`第 ${rd} 輪・小組 PK${foes.length>1?'・三組混戰':''}・每組 ${GHP} 血`;
+    say((BF[G]?'逆境加成！':'')+(isS?'聯軍合攻來襲！本組生命 ×'+SIEGE_HP:ally?'聯軍合攻！與 '+gShort(ally)+' 一起進攻 '+gShort(SG):SG?'合攻！進攻 '+gShort(SG):(foes.length>1?'三組混戰！':'')+'對手：'+foes.map(gShort).join('、')),2200);snd('shake',.7);if(BF[G])setTimeout(()=>snd('magic',.8),1300);
     bun.push(DB.on(base,v=>{v=v||{};
-      if(st.seen===null){st.seen={};Object.entries(v).forEach(([k,x])=>st.seen[k]=(x&&x.atk)||0)}
+      if(st.seen===null){st.seen={};st.seenTg={};Object.entries(v).forEach(([k,x])=>{st.seen[k]=(x&&x.atk)||0;st.seenTg[k]=Object.assign({},x&&x.tg)})}
       Object.entries(v).forEach(([k,x])=>{if(k===pid||!x)return;const n=(x.atk||0)-(st.seen[k]||0);
-        if(n>0){st.seen[k]=x.atk||0;st.lastFrom=x.g;if(!st.done)for(let j=0;j<Math.min(n,3);j++)aq.push({from:x.g,nm:x.nm||'?'})}});
+        if(n>0){st.seen[k]=x.atk||0;st.lastFrom=x.g;const to=[];if(SG&&x.g===SG){const o=st.seenTg[k]||{};Object.entries(x.tg||{}).forEach(([t,c])=>{for(let j=o[t]||0;j<c;j++)to.push(t)});st.seenTg[k]=Object.assign({},x.tg)}
+          if(!st.done)for(let j=0;j<Math.min(n,3);j++)aq.push({from:x.g,nm:x.nm||'?',to:to[j]})}});
       st.all=v;gDraw();runQ()}));
     bun.push(DB.on(room+'/res/'+rd+'/'+mid,w=>{if(w)gFinish(w)}));
     deal();gDraw();
   }
-  function gDraw(){if(!st||!st.gm)return;const B=Object.assign({},st.all,{[pid]:st.mine}),o=cur.order,hp=o.map(X=>gHpOf(B,st.N,X,st.dmg,st.BF)),mx=o.map(X=>gMax(st.BF,X));
+  function gDraw(){if(!st||!st.gm)return;const B=Object.assign({},st.all,{[pid]:st.mine}),o=cur.order,hp=o.map(X=>gHpOf(B,st.M,X,st.dmg)),mx=o.map(X=>gMax(st.M,X));
     const el=[['meHp','meHpN'],['foeHp','foeHpN'],['foe2Hp','foe2HpN']];
     o.forEach((X,i)=>{const w=hp[i]/mx[i]*100+'%';$(el[i][0]).style.width=w;$(el[i][1]).textContent=Math.round(hp[i])+'/'+mx[i];$('tag'+i).querySelector('i').style.width=w;
       if(hp[i]<=0&&!st.ko[X]){st.ko[X]=1;if(!st.done)aq.push({ko:X});
         if(X===me.gid&&!st.done){st.dead=true;$('qbox').classList.add('lock');$('qIn').disabled=true;$('qMsg').textContent='本組已被擊倒';$('qMsg').className='msg ng'}}});
     [...$('meQi').children].forEach((e,k)=>e.classList.toggle('on',k<st.mine.en));
-    const alive=o.filter((X,i)=>hp[i]>0);
-    if(!st.done&&!st.ended&&alive.length<=1){st.ended=true;const w=alive[0]||st.lastFrom||o[0];DB.tx(room+'/res/'+cur.rd+'/'+cur.mid,r=>r?undefined:w)}}
-  function gMyAttack(){st.busy=true;st.lastFrom=me.gid;aq.unshift({from:me.gid,nm:me.nm,me:1});gDraw();runQ();
+    const w=st.done||st.ended?null:gWinner(B,st.M,st.dmg,st.lastFrom);
+    if(w){st.ended=true;DB.tx(room+'/res/'+cur.rd+'/'+cur.mid,r=>r?undefined:w)}}
+  // 被合攻的小組出招前：挑血量最少、還沒倒下的聯軍小組當目標
+  function gPick(){st.lastTg=null;if(!st.M.s||st.M.s!==me.gid)return;const B=Object.assign({},st.all,{[pid]:st.mine});
+    const al=cur.T.filter(X=>X!==me.gid).map(X=>({X,hp:gHpOf(B,st.M,X,st.dmg)})).filter(o=>o.hp>0).sort((a,b)=>a.hp-b.hp);
+    if(!al.length)return;const t=al[0].X;st.mine.tg=Object.assign({},st.mine.tg);st.mine.tg[t]=(st.mine.tg[t]||0)+1;st.lastTg=t}
+  function gMyAttack(){st.busy=true;st.lastFrom=me.gid;aq.unshift({from:me.gid,nm:me.nm,me:1,to:st.lastTg});gDraw();runQ();
     setTimeout(()=>{st.busy=false;if(!st.done&&!st.dead)deal()},950)}
   function runQ(){if(aqT||!aq.length||!st||!st.gm||st.done)return;const a=aq.shift();aqT=1;const next=ms=>setTimeout(()=>{aqT=0;runQ()},ms);
     if(a.ko){const i=cur.order.indexOf(a.ko);if(i>=0&&!st.koA[i]){st.koA[i]=1;sc.ko(i)}snd('death',.8);say(gShort(a.ko)+' 被擊倒！',1200);
-      if(a.ko===me.gid&&cur.order.length>2&&!st.done){$('oBig').textContent='被擊倒';$('oTxt').textContent='本組被擊倒了！等待另外兩組分出勝負……';$('oNext').textContent='';$('oWrong').hidden=true;$('bOver').hidden=false}
+      if(a.ko===me.gid&&cur.order.length>2&&!st.done){$('oBig').textContent='被擊倒';$('oTxt').textContent=cur.ally?'本組被擊倒了！友軍還在作戰，等待結果……':'本組被擊倒了！等待另外兩組分出勝負……';$('oNext').textContent='';$('oWrong').hidden=true;$('bOver').hidden=false}
       return next(900)}
-    const fi=cur.order.indexOf(a.from),tg=cur.order.map((X,i)=>i).filter(i=>i!==fi&&!st.koA[i]);
+    const fi=cur.order.indexOf(a.from),tg=cur.order.map((X,i)=>i).filter(i=>i!==fi&&!st.koA[i]&&gSide(st.M,cur.order[i])!==gSide(st.M,a.from)&&(!a.to||cur.order[i]===a.to));
     if(fi<0||st.koA[fi]||!tg.length)return next(0);
-    say(a.me?me.nm+' 出招！':(a.from===me.gid?'隊友 ':gShort(a.from)+' ')+a.nm+' 出招！',800);sWhoosh();
-    const d='−'+Math.round(gHit(st.N,st.BF,a.from,st.dmg));
+    say(a.me?me.nm+' 出招！':(a.from===me.gid?'隊友 ':(a.from===cur.ally?'友軍 ':'')+gShort(a.from)+' ')+a.nm+' 出招！',800);sWhoosh();
+    const d='−'+Math.round(gHit(st.M,a.from,st.dmg));
     sc.attack(fi,()=>{tg.forEach((t,k)=>{if(k)sc.slash(t,fi);sc.hit(t);pop(t,d)});sHit()},tg[0]);
     next(aq.length>3?450:750)}
-  function gFinish(w){if(st.done||(meta&&meta.st==='over'))return;st.done=true;aq.length=0;const win=w===me.gid,mid=cur.rd+'/'+cur.mid;
-    const p1=DB.tx(room+'/pl/'+pid,r=>{r=r||{};if(r.lastM===mid)return r;r.lastM=mid;if(win)r.w=(r.w||0)+1;else r.l=(r.l||0)+1;return r}),p2=gSettle(room,mid,w,cur.T);
-    setTimeout(()=>{cur.order.forEach((X,i)=>{if(X!==w&&!st.koA[i]){st.koA[i]=1;sc.ko(i)}});const wi=cur.order.indexOf(w);if(wi>=0)sc.win(wi);
+  function gFinish(w){if(st.done||(meta&&meta.st==='over'))return;st.done=true;aq.length=0;const win=gWon(st.M,w,me.gid),mid=cur.rd+'/'+cur.mid;
+    const p1=DB.tx(room+'/pl/'+pid,r=>{r=r||{};if(r.lastM===mid)return r;r.lastM=mid;if(win)r.w=(r.w||0)+1;else r.l=(r.l||0)+1;return r}),p2=gSettle(room,mid,w,st.M);
+    setTimeout(()=>{cur.order.forEach((X,i)=>{if(gWon(st.M,w,X)){if(!st.koA[i])sc.win(i)}else if(!st.koA[i]){st.koA[i]=1;sc.ko(i)}});
       snd('death',.9);setTimeout(()=>{if(win)[523,659,784].forEach((f,i)=>setTimeout(()=>tone(f,.25,'square',.07),i*160));else tone(220,.6,'triangle',.12,110)},700);
       setTimeout(async()=>{try{await Promise.all([p1,p2])}catch(e){}const g=(await DB.get(room+'/gs/'+me.gid))||{},n=st.mine.ok+st.mine.ng;
         $('oBig').textContent=win?'勝利！':'敗北';
-        $('oTxt').textContent=`${win?'本組獲勝！':'勝方：'+gLab(w)+'。'}你本場答對 ${st.mine.ok} 題、答錯 ${st.mine.ng} 題，正確率 ${n?Math.round(st.mine.ok/n*100):0}%。${gLab(me.gid)}累計 ${g.w||0} 勝 ${g.l||0} 敗。`+(g.buff&&!st.BF[me.gid]?' 本組下一場獲得逆境加成：生命 +20%、攻擊 +30%！':st.BF[me.gid]&&!g.buff?' 本組已連贏 2 場，逆境加成結束。':g.buff?` 逆境加成還在（再贏 ${2-(g.bw||0)} 場結束）。`:'');
+        $('oTxt').textContent=`${win?(w==='#A'?'聯軍合攻成功！':'本組獲勝！'):'勝方：'+gWLab(st.M,w)+'。'}你本場答對 ${st.mine.ok} 題、答錯 ${st.mine.ng} 題，正確率 ${n?Math.round(st.mine.ok/n*100):0}%。${gLab(me.gid)}累計 ${g.w||0} 勝 ${g.l||0} 敗。`+(g.buff&&!st.BF[me.gid]?' 本組下一場獲得逆境加成：生命 +20%、攻擊 +30%！':st.BF[me.gid]&&!g.buff?' 本組已連贏 2 場，逆境加成結束。':g.buff?` 逆境加成還在（再贏 ${2-(g.bw||0)} 場結束）。`:'');
         $('oNext').textContent='等待下一輪小組配對……';$('oWrong').hidden=true;$('bOver').hidden=false},1400)},700)}
   let botT=null;
   function startBot(){const b={atk:0,en:0,...(st.opp||{})};let next=Date.now()+4000;
@@ -337,7 +355,7 @@ function teacher(){
     rdUn.push(DB.on(room+'/bt/'+meta.rd,v=>{bt=v||{};render()}));
     rdUn.push(DB.on(room+'/res/'+meta.rd,v=>{const n0=Object.keys(res).length;res=v||{};if(Object.keys(res).length>n0)lastResT=Date.now();settleG();render()}))}
   // ---- 小組 PK（教師）----
-  function settleG(){if(!meta||!meta.gm)return;Object.entries(res).forEach(([k,w])=>{const m=mt[k],key=meta.rd+'/'+k;if(!m||!m.t||gSet.has(key))return;gSet.add(key);gSettle(room,key,w,m.t)})}
+  function settleG(){if(!meta||!meta.gm)return;Object.entries(res).forEach(([k,w])=>{const m=mt[k],key=meta.rd+'/'+k;if(!m||!m.t||gSet.has(key))return;gSet.add(key);gSettle(room,key,w,m)})}
   function groupsInfo(){const I={},add=(k,g)=>{const G=gidOf({k,g});return G?(I[G]=I[G]||{G,mem:[],on:[]}):null};
     if(cfg.roster)Object.values(cfg.roster).forEach(x=>add(x.k,x.g));
     Object.entries(pl).forEach(([id,p])=>{const o=add(p.k,p.g);if(!o)return;o.mem.push(id);if(p.on)o.on.push(id)});return I}
@@ -356,8 +374,23 @@ function teacher(){
       go(r,acc,cost+500,triOk);
     })(list,[],0,list.length%2===1);
     return best||[]}
+  // 各國累計勝場（由小組戰績加總）
+  function nationWins(){const W={};Object.keys(groupsInfo()).forEach(X=>{const k=gParts(X).k;if(k)W[k]=W[k]||0});
+    Object.entries(gs).forEach(([X,r])=>{const k=gParts(X).k;if(k)W[k]=(W[k]||0)+((r&&r.w)||0)});return W}
+  // 某國勝場比其他每一國都多 2 場以上 → 回傳該國
+  function strongNation(){const W=nationWins(),ks=Object.keys(W);if(ks.length<3)return null;return ks.find(k=>ks.every(o=>o===k||W[k]-W[o]>=2))||null}
+  // 合攻配對：每個最強國小組，配上另外兩國各一組（盡量一國一組）當聯軍；聯軍最多 2 組，多出來的小組本輪輪空
+  function siegePairs(G,k){const S=G.filter(X=>gParts(X).k===k).sort((a,b)=>gRate(b)-gRate(a)),O=G.filter(X=>gParts(X).k!==k);
+    if(!S.length||!O.length)return null;const by={};shuf(O).sort((a,b)=>gRate(b)-gRate(a)).forEach(X=>{const n=gParts(X).k;(by[n]=by[n]||[]).push(X)});
+    const ns=Object.keys(by),il=[];for(let i=0;il.length<O.length;i++)ns.forEach(n=>{if(by[n][i])il.push(by[n][i])});
+    const sets=S.map(x=>[x]);il.slice(0,S.length*2).forEach((X,i)=>sets[i%S.length].push(X));
+    return sets.filter(t=>t.length>1)}
   async function groupRound(){const I=groupsInfo(),G=Object.values(I).filter(o=>o.on.length).map(o=>o.G);
     if(G.length<2){note(G.length?'目前只有一組有同學在線，至少要兩組才能對戰。':'還沒有同學在線上。');return false}
+    const sk=strongNation(),sp=sk?siegePairs(G,sk):null;
+    if(sp){const list=sp.map(t=>{const n={},h={},b={};t.forEach(X=>{if((gs[X]||{}).buff)b[X]=true;n[X]=I[X].on.length;const f=I[X].on.map(id=>pl[id]).sort((a,c)=>a.seat-c.seat)[0];h[X]=f&&f.hero!=null?f.hero:0});return {t,n,h,b,s:t[0]}});
+      await writeMatches((meta.rd||0)+1,list,true);await DB.update(room+'/meta',{sg:sk});return true}
+    if(meta.sg)await DB.update(room+'/meta',{sg:null});
     const list=gPairs(G,(meta.rd||0)===0).map(t=>{const n={},h={},b={};t.forEach(X=>{if((gs[X]||{}).buff)b[X]=true;n[X]=I[X].on.length;const f=I[X].on.map(id=>pl[id]).sort((a,b)=>a.seat-b.seat)[0];h[X]=f&&f.hero!=null?f.hero:0});return {t,n,h,b}});
     await writeMatches((meta.rd||0)+1,list,true);return true}
   const nm=id=>id==='bot'?'電腦武將':(pl[id]?`${pl[id].seat}號 ${pl[id].nm}`:'?');
@@ -422,11 +455,11 @@ function teacher(){
   function fade(a,b,ms,done){const t0=performance.now();(function f(){const p=Math.min(1,(performance.now()-t0)/ms);if(bgm)bgm.volume=a+(b-a)*p;if(p<1)requestAnimationFrame(f);else done&&done()})()}
   function render(){if(!meta)return;const hits=meta.hits||4,dmg=100/hits;
     const ids=Object.keys(mt).sort().reverse();const live=ids.filter(k=>!res[k]),done=ids.filter(k=>res[k]);
-    $('tMhd').textContent=meta.rd?`第 ${meta.rd} 輪・對戰中 ${live.length} 組・已完成 ${done.length} 場`:'對戰中';
+    $('tMhd').textContent=(meta.rd?`第 ${meta.rd} 輪・對戰中 ${live.length} 組・已完成 ${done.length} 場`:'對戰中')+(meta.gm&&meta.sg?`・聯軍合攻${kNm(meta.sg)}`:'');
     if(meta.rd&&meta.gm)$('tMatches').innerHTML=[...live,...done.slice(0,12)].map(k=>{const m=mt[k],b=bt[k]||{},w=res[k],T=m.t||[],N=m.n||{},BF=m.b||{};
-      if(!w){const alive=T.filter(X=>gHpOf(b,N,X,dmg,BF)>0);if(alive.length<=1&&T.length&&!endT.has(meta.rd+'/'+k)){endT.add(meta.rd+'/'+k);DB.tx(room+'/res/'+meta.rd+'/'+k,r=>r?undefined:(alive[0]||T[0]))}}
-      const side=X=>{const hp=gHpOf(b,N,X,dmg,BF),k=GMUL(N[X]||3);return `<div class="side ${hp<=0&&w!==X?'ko':''}"><span>${w===X?'<span class="w">勝 </span>':''}${esc(gLab(X))}<span class="gn">${N[X]||0}人${k>1?'・×'+k:''}</span>${BF[X]?'<span class="buffb">加成</span>':''}</span><div class="gauge"><i style="width:${hp/gMax(BF,X)*100}%"></i></div></div>`};
-      return `<div class="mt ${w?'done':''}">${T.length>2?'<div class="small">三組混戰</div>':''}${T.map(side).join('')}</div>`}).join('')||'<p class="small">目前沒有對戰。</p>';
+      if(!w&&!endT.has(meta.rd+'/'+k)){const ww=gWinner(b,m,dmg);if(ww){endT.add(meta.rd+'/'+k);DB.tx(room+'/res/'+meta.rd+'/'+k,r=>r?undefined:ww)}}
+      const side=X=>{const hp=gHpOf(b,m,X,dmg),k=GMUL(N[X]||3),won=w&&gWon(m,w,X);return `<div class="side ${hp<=0&&!won?'ko':''}"><span>${won?'<span class="w">勝 </span>':''}${esc(gLab(X))}<span class="gn">${N[X]||0}人${k>1?'・×'+k:''}${X===m.s?'・血×'+SIEGE_HP:''}</span>${BF[X]?'<span class="buffb">加成</span>':''}</span><div class="gauge"><i style="width:${hp/gMax(m,X)*100}%"></i></div></div>`};
+      return `<div class="mt ${w?'done':''}">${m.s?`<div class="small">聯軍合攻 ${esc(gShort(m.s))}</div>`:T.length>2?'<div class="small">三組混戰</div>':''}${T.map(side).join('')}</div>`}).join('')||'<p class="small">目前沒有對戰。</p>';
     else if(meta.rd)$('tMatches').innerHTML=[...live,...done.slice(0,12)].map(k=>{const m=mt[k],b=bt[k]||{},w=res[k];
       const side=(id,o)=>{const me=b[id]||{},op=b[o]||{},mx=me.buff?120:100,hp=Math.max(0,mx-(op.atk||0)*dmg*(op.buff?1.3:1));
         const g=pl[id]&&(pl[id].g||pl[id].k)?`<span class="grp">${esc(pl[id].k?kName(pl[id].k)+' ':'')}${esc(pl[id].g?pl[id].g+'組':'')}${esc(pl[id].lv||'')}</span>`:'';
@@ -440,7 +473,7 @@ function teacher(){
       $('tCount').textContent=`（${GR.filter(g=>g.on.length).length} 組在線・${rows.filter(r=>r.on).length} 人）`;
       $('tRank').innerHTML=GR.map((g,i)=>`<tr><td>${i+1}</td><td><span class="dot ${g.on.length?'':'no'}"></span>${esc(gLab(g.G))}${(gs[g.G]||{}).buff?'<span class="buffb">加成</span>':''}</td><td class="r">${g.on.length}/${g.mem.length}</td><td class="r">${g.w}</td><td class="r">${g.l}</td><td class="r">${g.n?Math.round(g.w/g.n*100)+'%':'—'}</td><td class="r">${g.an?Math.round(g.ok/g.an*100)+'%':'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="small">等待同學加入……</td></tr>';
       const K={};GR.forEach(g=>{const k=gParts(g.G).k;K[k]=K[k]||{w:0,l:0,n:0,on:0};K[k].w+=g.w;K[k].l+=g.l;K[k].n++;if(g.on.length)K[k].on++});
-      const top=Math.max(0,...Object.values(K).map(x=>x.w)),gh=Object.keys(K).map(k=>`<div class="${K[k].w===top&&top>0?'lead':''}"><span>${esc(k?kNm(k):'未分國')}</span><b>${K[k].w}<i> 勝</i></b><small>${K[k].l} 敗・${K[k].on}/${K[k].n} 組在線</small></div>`).join('');
+      const top=Math.max(0,...Object.values(K).map(x=>x.w)),gh=Object.keys(K).map(k=>`<div class="${K[k].w===top&&top>0?'lead':''}"><span>${esc(k?kNm(k):'未分國')}</span><b>${K[k].w}<i> 勝</i></b><small>${K[k].l} 敗・${K[k].on}/${K[k].n} 組在線${meta.sg===k?'・遭合攻':''}</small></div>`).join('');
       $('tG3').innerHTML=gh;$('tFinal').innerHTML=gh;return}
     $('tRankT').textContent='排行榜';if($('tRankH').innerHTML!==RANK_H)$('tRankH').innerHTML=RANK_H;
     $('tRank').innerHTML=rows.map((r,i)=>`<tr><td>${i+1}</td><td><span class="dot ${r.on?'':'no'}"></span>${esc(r.seat)}號 ${esc(r.nm)}${r.buff?'<span class="buffb">加成</span>':''}</td><td>${esc([r.k,r.g].filter(Boolean).join('-'))}</td><td>${esc(r.lv||'')}</td><td class="r">${r.w||0}</td><td class="r">${r.l||0}</td><td class="r">${r.n?Math.round((r.ok||0)/r.n*100)+'%':'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="small">等待同學加入……</td></tr>';
