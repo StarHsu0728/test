@@ -108,6 +108,8 @@ input,select{font-size:18px;padding:8px 10px;border:3px solid #0d0f22;border-rad
 .msg.ok{color:#1f8a46}.msg.ng{color:#c0392b}
 .over{position:absolute;inset:0;display:grid;place-items:center;background:#0d0f2299;z-index:5}
 .over[hidden]{display:none}
+.omvp{margin:6px auto 4px;max-width:420px}.omvp[hidden]{display:none}.omvp table{width:100%;font-size:15px}.omvp td,.omvp th{padding:3px 6px;text-align:center}.omvp td:first-child,.omvp th:first-child{text-align:left}.omvp tr.self td{background:#ffffff14;font-weight:700}
+.star{color:#ffd54a}.mvpme{font-size:24px;font-weight:900;color:#ffd54a;text-shadow:0 2px 0 #000;margin:2px 0 6px}
 .over .card{text-align:center}
 .big{font:900 clamp(40px,8vw,72px)/1 "Noto Sans TC";color:var(--gold);text-shadow:4px 4px 0 #0d0f22;margin:6px 0 12px}
 /* 教師版 */
@@ -206,7 +208,7 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
     <div class="tag foe" id="tag1"><img alt=""><div class="bar"><i></i></div><b></b></div>
     <div class="tag foe" id="tag2" hidden><img alt=""><div class="bar"><i></i></div><b></b></div>
     <div class="banner" id="banner"></div><div class="round" id="bRound"></div>
-    <div class="over" id="bOver" hidden><div class="card px"><div class="big" id="oBig"></div><p id="oTxt"></p><p class="small" id="oNext">等老師幫你配對下一位對手……</p><div class="owrong" id="oWrong" hidden></div></div></div>
+    <div class="over" id="bOver" hidden><div class="card px"><div class="big" id="oBig"></div><p id="oTxt"></p><div class="omvp" id="oMvp" hidden></div><p class="small" id="oNext">等老師幫你配對下一位對手……</p><div class="owrong" id="oWrong" hidden></div></div></div>
   </div>
   <div class="side">
   <div class="status">
@@ -304,10 +306,10 @@ textarea{width:100%;font:16px/1.4 "Noto Sans TC";border:3px solid #0d0f22;border
 <script src="lib/firebase-database-compat.js"></script>
 <script src="lib/qrcode.js"></script>
 <script>window.onerror=(m,u,l)=>{const e=document.getElementById("rErr");if(e)e.textContent="程式錯誤："+m+"（"+(u||"").split("/").pop()+":"+l+"）"};</script>
-<script src="config.js?v=20261216e"></script>
-<script src="data.js?v=20261216e"></script>
-<script src="scene.js?v=20261216e"></script>
-<script src="net.js?v=20261216e"></script>
-<script src="app.js?v=20261216e"></script>
+<script src="config.js?v=20261224a"></script>
+<script src="data.js?v=20261224a"></script>
+<script src="scene.js?v=20261224a"></script>
+<script src="net.js?v=20261224a"></script>
+<script src="app.js?v=20261224a"></script>
 </body>
 </html>

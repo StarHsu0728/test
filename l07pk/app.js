@@ -27,6 +27,9 @@ const SIEGE_HP=1.5;
 // 錦囊卡：老師發給答對率偏低的同學（A 級不能用）。cd 記在 pl/學生/cd/{卡: 剩餘題數}
 const CARDS={jn:{nm:'錦囊妙計',n:15,d:'選擇題變成三選一，持續 15 題'},fd:{nm:'釜底抽薪',n:5,d:'答對時自己（本組）恢復 10 點生命，持續 5 題'},hs:{nm:'橫掃千軍',n:5,d:'答對時其他國家所有對戰中的小隊各受 20 點傷害，持續 5 題（答錯不發動）'}};
 const HEAL=10,SWEEP=20;
+// 本場 MVP：各組出招最多的同學（同數比答對多、再比答錯少）；輸的小組也有 MVP
+const gMvp=(B,G)=>{const c=Object.entries(B||{}).filter(([id,x])=>x&&x.g===G&&((x.atk||0)+(x.ok||0))>0);
+  c.sort(([i,a],[j,b])=>(b.atk||0)-(a.atk||0)||(b.ok||0)-(a.ok||0)||(a.ng||0)-(b.ng||0)||(i<j?-1:1));return c.length?c[0][0]:null};
 const gSide=(M,G)=>M&&M.s?(G===M.s?'S':'A'):G; // 同一陣營不互相傷害
 const gMax=(M,G)=>GHP*(((M||{}).b||{})[G]?BUFF_HP:1)*((M||{}).s===G?SIEGE_HP:1);
 const gHit=(M,G,dmg)=>dmg*GMUL(((M||{}).n||{})[G]||3)*(((M||{}).b||{})[G]?BUFF_ATK:1);
@@ -128,12 +131,12 @@ function student(){
   async function timeUp(){mtUn&&mtUn();mtUn=null;stopBot();if(st)st.done=true;sEnd();
     const r=(await DB.get(room+'/pl/'+pid))||{};const n=(r.ok||0)+(r.ng||0);
     $('oBig').textContent='時間到！';$('oTxt').textContent=`你今天共 ${r.w||0} 勝 ${r.l||0} 敗，答對 ${r.ok||0} 題，正確率 ${n?Math.round((r.ok||0)/n*100):0}%。`;
-    if(meta&&meta.gm&&me.gid){const g=(await DB.get(room+'/gs/'+me.gid))||{};$('oTxt').textContent+=` ${gLab(me.gid)}共 ${g.w||0} 勝 ${g.l||0} 敗。`}
+    $('oMvp').hidden=true;if(meta&&meta.gm&&me.gid){const g=(await DB.get(room+'/gs/'+me.gid))||{};$('oTxt').textContent+=` ${gLab(me.gid)}共 ${g.w||0} 勝 ${g.l||0} 敗。`+(r.mvp?` 你今天拿到 ${r.mvp} 次本場 MVP！`:'')}
     $('oNext').textContent='請看老師畫面上的各組成績。';
     const lg=Object.values((await DB.get(room+'/log/'+pid))||{}),W={};lg.filter(x=>!x.ok).forEach(x=>{const s=x.s||(bank[x.i]||{}).s;if(!s)return;W[s]=W[s]||{q:{s,a:x.c||(bank[x.i]||{}).a||''},n:0,my:x.a};W[s].n++});
     const wl=Object.values(W);$('oWrong').innerHTML=wl.length?'<b>你的錯題（共 '+wl.length+' 題）</b><ol>'+wl.map(w=>`<li>${esc(w.q.s)}　你答：${esc(w.my)}　正解：<span class="okc">${esc(w.q.a)}</span></li>`).join('')+'</ol>':'<b>今天沒有答錯的題目，太厲害了！</b>';$('oWrong').hidden=false;
     if(document.getElementById('battle').classList.contains('on'))$('bOver').hidden=false;else{$('wMsg').textContent='時間到！'+$('oTxt').textContent}}
-  function resume(){$('oWrong').hidden=true;$('oNext').textContent=meta&&meta.gm?'等待下一輪小組配對……':'等老師幫你配對下一位對手……';$('bOver').hidden=true;$('wMsg').textContent='已加入房間，等待老師配對對手……';cur=null;watchRound()}
+  function resume(){$('oWrong').hidden=true;$('oMvp').hidden=true;$('oNext').textContent=meta&&meta.gm?'等待下一輪小組配對……':'等老師幫你配對下一位對手……';$('bOver').hidden=true;$('wMsg').textContent='已加入房間，等待老師配對對手……';cur=null;watchRound()}
   let mtUn=null;
   function watchRound(){mtUn&&mtUn();
     mtUn=DB.on(room+'/mt/'+meta.rd,mt=>{if(!mt)return;
@@ -153,7 +156,7 @@ function student(){
     st={base,dmg:dmg0,pen:meta.pen!==false,deck:[],q:null,lock:false,busy:false,
         mine:{atk:0,en:0,ok:0,ng:0,buff:!!myRec.buff},opp:{atk:0,en:0},seenOpp:null,done:false,opp_:opp};
     const exist=await DB.get(base+'/'+pid);if(exist)Object.assign(st.mine,exist);else await DB.set(base+'/'+pid,st.mine);
-    show('battle');$('bOver').hidden=true;$('foe2Box').hidden=true;$('tag2').hidden=true;$('meInfo').hidden=true;$('foeQi').hidden=false;$('foeOff').className='off';
+    show('battle');$('bOver').hidden=true;$('oMvp').hidden=true;$('foe2Box').hidden=true;$('tag2').hidden=true;$('meInfo').hidden=true;$('foeQi').hidden=false;$('foeOff').className='off';
     if(!sc){sc=Scene3D($('arena'));sc.onFrame=placeTags}
     sc.setHeroes(hero,opp.hero);sc.setBuff(0,st.mine.buff);sc.setBuff(1,false);
     drawPortrait($('mePor'),HEROES[hero]);drawPortrait($('foePor'),HEROES[opp.hero]);
@@ -246,7 +249,7 @@ function student(){
     st={gm:true,base,dmg:mDmg(meta),pen:meta.pen!==false,deck:[],q:null,lock:false,busy:false,
         mine:{atk:0,en:0,ok:0,ng:0,g:G,nm:me.nm},all:{},seen:null,ko:{},koA:{},done:false,dead:false,ended:false,N,BF,M,lastFrom:null};
     const exist=await DB.get(base+'/'+pid);if(exist)Object.assign(st.mine,exist,{g:G,nm:me.nm});await DB.set(base+'/'+pid,st.mine);
-    show('battle');$('bOver').hidden=true;
+    show('battle');$('bOver').hidden=true;$('oMvp').hidden=true;
     if(!sc){sc=Scene3D($('arena'));sc.onFrame=placeTags}
     const heroes=[hero,...foes.map((X,i)=>H[X]!=null?H[X]:(hero+i+1)%HEROES.length)];
     sc.setHeroes(...heroes);heroes.forEach((h,i)=>sc.setBuff(i,!!BF[order[i]]));
@@ -285,7 +288,7 @@ function student(){
     setTimeout(()=>{st.busy=false;if(!st.done&&!st.dead)deal()},950)}
   function runQ(){if(aqT||!aq.length||!st||!st.gm||st.done)return;const a=aq.shift();aqT=1;const next=ms=>setTimeout(()=>{aqT=0;runQ()},ms);
     if(a.ko){const i=cur.order.indexOf(a.ko);if(i>=0&&!st.koA[i]){st.koA[i]=1;sc.ko(i)}snd('death',.8);say(gShort(a.ko)+' 被擊倒！',1200);
-      if(a.ko===me.gid&&cur.order.length>2&&!st.done){$('oBig').textContent='被擊倒';$('oTxt').textContent=cur.ally?'本組被擊倒了！友軍還在作戰，等待結果……':'本組被擊倒了！等待另外兩組分出勝負……';$('oNext').textContent='';$('oWrong').hidden=true;$('bOver').hidden=false}
+      if(a.ko===me.gid&&cur.order.length>2&&!st.done){$('oMvp').hidden=true;$('oBig').textContent='被擊倒';$('oTxt').textContent=cur.ally?'本組被擊倒了！友軍還在作戰，等待結果……':'本組被擊倒了！等待另外兩組分出勝負……';$('oNext').textContent='';$('oWrong').hidden=true;$('bOver').hidden=false}
       return next(900)}
     const fi=cur.order.indexOf(a.from),tg=cur.order.map((X,i)=>i).filter(i=>i!==fi&&!st.koA[i]&&gSide(st.M,cur.order[i])!==gSide(st.M,a.from)&&(!a.to||cur.order[i]===a.to));
     if(fi<0||st.koA[fi]||!tg.length)return next(0);
@@ -300,6 +303,12 @@ function student(){
       setTimeout(async()=>{try{await Promise.all([p1,p2])}catch(e){}const g=(await DB.get(room+'/gs/'+me.gid))||{},n=st.mine.ok+st.mine.ng;
         $('oBig').textContent=win?'勝利！':'敗北';
         $('oTxt').textContent=`${win?(w==='#A'?'聯軍合攻成功！':'本組獲勝！'):'勝方：'+gWLab(st.M,w)+'。'}你本場答對 ${st.mine.ok} 題、答錯 ${st.mine.ng} 題，正確率 ${n?Math.round(st.mine.ok/n*100):0}%。${gLab(me.gid)}累計 ${g.w||0} 勝 ${g.l||0} 敗。`+(g.buff&&!st.BF[me.gid]?' 本組下一場獲得逆境加成：生命 +20%、攻擊 +30%！':st.BF[me.gid]&&!g.buff?' 本組已連贏 2 場，逆境加成結束。':g.buff?` 逆境加成還在（再贏 ${2-(g.bw||0)} 場結束）。`:'');
+        const B=Object.assign({},st.all,{[pid]:st.mine}),mv=gMvp(B,me.gid),mem=Object.entries(B).filter(([,x])=>x&&x.g===me.gid).sort(([,a],[,b])=>(b.atk||0)-(a.atk||0)||(b.ok||0)-(a.ok||0));
+        const fm=cur.order.slice(1).map(X=>{const id=gMvp(B,X);return id?`${esc(gShort(X))} ${esc(B[id].nm||'')}`:''}).filter(Boolean);
+        $('oMvp').innerHTML=(mv===pid?'<div class="mvpme">★ 你是本組 MVP！</div>':'')+'<table><thead><tr><th>本組成員</th><th>出招</th><th>答對</th><th>答錯</th></tr></thead><tbody>'+
+          mem.map(([id,x])=>`<tr class="${id===pid?'self':''}"><td>${id===mv?'<b class="star">★ MVP</b> ':''}${esc(x.nm||'')}</td><td>${x.atk||0}</td><td>${x.ok||0}</td><td>${x.ng||0}</td></tr>`).join('')+'</tbody></table>'+
+          (fm.length?`<div class="small">對手 MVP：${fm.join('、')}</div>`:'');$('oMvp').hidden=false;
+        if(mv===pid)setTimeout(()=>[784,988,1175,1568].forEach((f,i)=>setTimeout(()=>tone(f,.2,'square',.06),i*120)),900);
         $('oNext').textContent='等待下一輪小組配對……';$('oWrong').hidden=true;$('bOver').hidden=false},1400)},700)}
   let botT=null;
   function startBot(){const b={atk:0,en:0,...(st.opp||{})};let next=Date.now()+4000;
@@ -399,7 +408,8 @@ function teacher(){
     rdUn.push(DB.on(room+'/sw/'+meta.rd,v=>{swR=v||{};render()}));
     rdUn.push(DB.on(room+'/res/'+meta.rd,v=>{const n0=Object.keys(res).length;res=v||{};if(Object.keys(res).length>n0)lastResT=Date.now();settleG();render()}))}
   // ---- 小組 PK（教師）----
-  function settleG(){if(!meta||!meta.gm)return;Object.entries(res).forEach(([k,w])=>{const m=mt[k],key=meta.rd+'/'+k;if(!m||!m.t||gSet.has(key))return;gSet.add(key);gSettle(room,key,w,m)})}
+  function settleG(){if(!meta||!meta.gm)return;Object.entries(res).forEach(([k,w])=>{const m=mt[k],key=meta.rd+'/'+k;if(!m||!m.t||gSet.has(key))return;gSet.add(key);gSettle(room,key,w,m);
+    m.t.forEach(G=>{const id=gMvp(bt[k],G);if(id)DB.tx(room+'/pl/'+id,r=>{if(!r)return undefined;if(r.lastMv===key)return r;r.lastMv=key;r.mvp=(r.mvp||0)+1;return r})})})}
   function groupsInfo(){const I={},add=(k,g)=>{const G=gidOf({k,g});return G?(I[G]=I[G]||{G,mem:[],on:[]}):null};
     if(cfg.roster)Object.values(cfg.roster).forEach(x=>add(x.k,x.g));
     Object.entries(pl).forEach(([id,p])=>{const o=add(p.k,p.g);if(!o)return;o.mem.push(id);if(p.on)o.on.push(id)});return I}
@@ -502,7 +512,7 @@ function teacher(){
     $('tMhd').textContent=(meta.rd?`第 ${meta.rd} 輪・對戰中 ${live.length} 組・已完成 ${done.length} 場`:'對戰中')+(meta.gm&&meta.sg?`・聯軍合攻${kNm(meta.sg)}`:'');
     if(meta.rd&&meta.gm)$('tMatches').innerHTML=[...live,...done.slice(0,12)].map(k=>{const m=Object.assign({},mt[k],{sw:swR[k]||{}}),b=bt[k]||{},w=res[k],T=m.t||[],N=m.n||{},BF=m.b||{};
       if(!w&&!endT.has(meta.rd+'/'+k)){const ww=gWinner(b,m,dmg);if(ww){endT.add(meta.rd+'/'+k);DB.tx(room+'/res/'+meta.rd+'/'+k,r=>r?undefined:ww)}}
-      const side=X=>{const hp=gHpOf(b,m,X,dmg),k=GMUL(N[X]||3),won=w&&gWon(m,w,X);return `<div class="side ${hp<=0&&!won?'ko':''}"><span>${won?'<span class="w">勝 </span>':''}${esc(gLab(X))}<span class="gn">${N[X]||0}人${k>1?'・×'+k:''}${X===m.s?'・血×'+SIEGE_HP:''}</span>${BF[X]?'<span class="buffb">加成</span>':''}</span><div class="gauge"><i style="width:${hp/gMax(m,X)*100}%"></i></div></div>`};
+      const side=X=>{const hp=gHpOf(b,m,X,dmg),k=GMUL(N[X]||3),won=w&&gWon(m,w,X),mv=w?gMvp(b,X):null;return `<div class="side ${hp<=0&&!won?'ko':''}"><span>${won?'<span class="w">勝 </span>':''}${esc(gLab(X))}<span class="gn">${N[X]||0}人${k>1?'・×'+k:''}${X===m.s?'・血×'+SIEGE_HP:''}</span>${mv?`<span class="gn star">★${esc((b[mv]||{}).nm||'')}</span>`:''}${BF[X]?'<span class="buffb">加成</span>':''}</span><div class="gauge"><i style="width:${hp/gMax(m,X)*100}%"></i></div></div>`};
       return `<div class="mt ${w?'done':''}">${m.s?`<div class="small">聯軍合攻 ${esc(gShort(m.s))}</div>`:T.length>2?'<div class="small">三組混戰</div>':''}${T.map(side).join('')}</div>`}).join('')||'<p class="small">目前沒有對戰。</p>';
     else if(meta.rd)$('tMatches').innerHTML=[...live,...done.slice(0,12)].map(k=>{const m=mt[k],b=bt[k]||{},w=res[k];
       const side=(id,o)=>{const me=b[id]||{},op=b[o]||{},mx=me.buff?120:100,hp=Math.max(0,Math.min(mx,mx-(op.atk||0)*dmg*(op.buff?1.3:1)+(me.hl||0)-((swR[k]||{})[id]||0)));
@@ -513,9 +523,9 @@ function teacher(){
     $('tCount').textContent=`（在線 ${rows.filter(r=>r.on).length}／共 ${rows.length} 人）`;
     if(meta.gm){const I=groupsInfo(),GR=Object.values(I).map(o=>{const r=gs[o.G]||{},n=(r.w||0)+(r.l||0),ok=o.mem.reduce((t,id)=>t+(pl[id].ok||0),0),an=o.mem.reduce((t,id)=>t+(pl[id].ok||0)+(pl[id].ng||0),0);return {...o,w:r.w||0,l:r.l||0,n,ok,an}})
         .sort((a,b)=>(b.n?b.w/b.n:-1)-(a.n?a.w/a.n:-1)||b.w-a.w||a.G.localeCompare(b.G));
-      $('tRankT').textContent='小組排行榜';$('tRankH').innerHTML='<tr><th>#</th><th>小組</th><th class="r">在線</th><th class="r">勝</th><th class="r">敗</th><th class="r">勝率</th><th class="r">正確率</th></tr>';
+      $('tRankT').textContent='小組排行榜';$('tRankH').innerHTML='<tr><th>#</th><th>小組</th><th class="r">在線</th><th class="r">勝</th><th class="r">敗</th><th class="r">勝率</th><th class="r">正確率</th><th>MVP</th></tr>';
       $('tCount').textContent=`（${GR.filter(g=>g.on.length).length} 組在線・${rows.filter(r=>r.on).length} 人）`;
-      $('tRank').innerHTML=GR.map((g,i)=>`<tr><td>${i+1}</td><td><span class="dot ${g.on.length?'':'no'}"></span>${esc(gLab(g.G))}${(gs[g.G]||{}).buff?'<span class="buffb">加成</span>':''}</td><td class="r">${g.on.length}/${g.mem.length}</td><td class="r">${g.w}</td><td class="r">${g.l}</td><td class="r">${g.n?Math.round(g.w/g.n*100)+'%':'—'}</td><td class="r">${g.an?Math.round(g.ok/g.an*100)+'%':'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="small">等待同學加入……</td></tr>';
+      $('tRank').innerHTML=GR.map((g,i)=>`<tr><td>${i+1}</td><td><span class="dot ${g.on.length?'':'no'}"></span>${esc(gLab(g.G))}${(gs[g.G]||{}).buff?'<span class="buffb">加成</span>':''}</td><td class="r">${g.on.length}/${g.mem.length}</td><td class="r">${g.w}</td><td class="r">${g.l}</td><td class="r">${g.n?Math.round(g.w/g.n*100)+'%':'—'}</td><td class="r">${g.an?Math.round(g.ok/g.an*100)+'%':'—'}</td><td class="small">${g.mem.filter(id=>pl[id].mvp).sort((a,b)=>pl[b].mvp-pl[a].mvp).map(id=>`<span class="star">★</span>${esc(pl[id].nm)}×${pl[id].mvp}`).join(' ')}</td></tr>`).join('')||'<tr><td colspan="8" class="small">等待同學加入……</td></tr>';
       const K={};GR.forEach(g=>{const k=gParts(g.G).k;K[k]=K[k]||{w:0,l:0,n:0,on:0};K[k].w+=g.w;K[k].l+=g.l;K[k].n++;if(g.on.length)K[k].on++});
       const top=Math.max(0,...Object.values(K).map(x=>x.w)),gh=Object.keys(K).map(k=>`<div class="${K[k].w===top&&top>0?'lead':''}"><span>${esc(k?kNm(k):'未分國')}</span><b>${K[k].w}<i> 勝</i></b><small>${K[k].l} 敗・${K[k].on}/${K[k].n} 組在線${meta.sg===k?'・遭合攻':''}</small></div>`).join('');
       $('tG3').innerHTML=gh;$('tFinal').innerHTML=gh;return}
@@ -561,7 +571,7 @@ function teacher(){
   $('recBody').onclick=e=>{const tr=e.target.closest('tr[data-k]');if(tr){recSel=tr.dataset.k;renderRec()}};
   $('recXls').onclick=$('tOverXls').onclick=()=>{if(!window.XLSX)return alert('工具還在載入，請幾秒後再試。');const R=recRows(),wb=XLSX.utils.book_new(),T=t=>new Date(t).toLocaleTimeString('zh-TW',{hour12:false});
     const add=(rows,name,w)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,name)};
-    add([['座號','姓名','國','組別','等級','勝','敗','作答題數','答對','答錯','正確率','錯題數'],...R.map(r=>[r.p.seat,r.p.nm,r.p.k||'',r.p.g||'',r.p.lv||'',r.p.w||0,r.p.l||0,r.n,r.ok,r.ng,r.n?Math.round(r.ok/r.n*100)/100:'',r.W.length])],'個人統計',[6,10,6,6,6,5,5,9,6,6,8,7]);
+    add([['座號','姓名','國','組別','等級','勝','敗','作答題數','答對','答錯','正確率','錯題數','MVP 次數'],...R.map(r=>[r.p.seat,r.p.nm,r.p.k||'',r.p.g||'',r.p.lv||'',r.p.w||0,r.p.l||0,r.n,r.ok,r.ng,r.n?Math.round(r.ok/r.n*100)/100:'',r.W.length,r.p.mvp||0])],'個人統計',[6,10,6,6,6,5,5,9,6,6,8,7]);
     add([['座號','姓名','題目','學生答案','正確答案','答錯次數'],...R.flatMap(r=>r.W.map(w=>[r.p.seat,r.p.nm,w.s,w.my.join('、'),w.c,w.n]))],'錯題明細',[6,10,40,20,20,8]);
     const Q={};R.forEach(r=>r.W.forEach(w=>{Q[w.s]=Q[w.s]||{c:w.c,n:0,who:[]};Q[w.s].n++;Q[w.s].who.push(r.p.seat+'號'+r.p.nm)}));
     add([['題目','正確答案','答錯人數','答錯的同學'],...Object.entries(Q).sort((x,y)=>y[1].n-x[1].n).map(([s,v])=>[s,v.c,v.n,v.who.join('、')])],'錯題統計（依題目）',[40,20,9,60]);
