@@ -6,7 +6,7 @@
 <title>三國武將攻城戰</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261228a">
+<link rel="stylesheet" href="style.css?v=20261228b">
 </head>
 <body>
 <section class="scr center" id="join">
@@ -42,7 +42,7 @@
     <textarea id="rText" rows="3" aria-label="貼上名單" placeholder="在這裡貼上名單"></textarea>
     <p class="small" id="rInfo"></p>
     <div class="row2">
-      <label>攻破要塞的門檻（全組平均正確率）<select id="sThr"><option value="50">50%</option><option value="60" selected>60%</option><option value="70">70%</option><option value="80">80%</option></select></label>
+      <label>攻破要塞的門檻（全組得分率）<select id="sThr"><option value="50">50%</option><option value="60" selected>60%</option><option value="70">70%</option><option value="80">80%</option></select></label>
       <label>背景音樂（只在老師電腦播放，可不選）<input type="file" id="mFile" accept="audio/*"></label>
     </div>
     <p class="small" id="mName"></p>
@@ -71,7 +71,7 @@
   <p class="small">① 按「複製」，貼到 Claude 或其他 AI 的對話框送出。內容只有編號和答案，沒有學生姓名。</p>
   <textarea id="aiOut" rows="6" readonly aria-label="給 AI 的文字"></textarea>
   <button class="btn sm" type="button" id="aiCopy">複製</button>
-  <p class="small">② 把 AI 回覆的「編號,分數,評語」整段貼回來，再按「套用」。</p>
+  <p class="small">② 把 AI 回覆的「編號,答到的要點,評語」整段貼回來，再按「套用」。</p>
   <textarea id="aiIn" rows="6" aria-label="貼回 AI 的回覆"></textarea>
   <p class="err" id="aiMsg" role="status"></p>
   <div class="frow" style="justify-content:flex-end"><button class="btn gray sm" type="button" id="aiClose">關閉</button><button class="btn sm" type="button" id="aiApply">套用</button></div>
@@ -80,14 +80,14 @@
 <div class="mode" id="mode"></div>
 <script src="lib/firebase-app-compat.js"></script>
 <script src="lib/firebase-database-compat.js"></script>
-<script src="config.js?v=20261228a"></script>
-<script src="data.js?v=20261228a"></script>
-<script src="net.js?v=20261228a"></script>
-<script src="common.js?v=20261228a"></script>
+<script src="config.js?v=20261228b"></script>
+<script src="data.js?v=20261228b"></script>
+<script src="net.js?v=20261228b"></script>
+<script src="common.js?v=20261228b"></script>
 <script>
 // 教師版（網址加 ?t）才載入參考答案與判分程式
 (new URLSearchParams(location.search).has('t')?['lib/qrcode.js','lib/xlsx.full.min.js','key.js','judge.js','teacher.js']:['student.js'])
- .forEach(f=>{const s=document.createElement('script');s.src=f+'?v=20261228a';s.async=false;document.body.append(s)});
+ .forEach(f=>{const s=document.createElement('script');s.src=f+'?v=20261228b';s.async=false;document.body.append(s)});
 </script>
 </body>
 </html>

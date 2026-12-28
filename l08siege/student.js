@@ -43,13 +43,13 @@ function draw(){if(!meta||!scene)return;const q=curQ,st=meta.st;$('play').classL
   // 正在打字時不重畫輸入框
   const k=[st,q,act,st==='ans'?!!(L[act]&&L[act].sub)+'|'+ctl.map(s=>+!!(L[s]&&L[s].sub)+absent(s)):JSON.stringify([ans,sc,rev]),st==='lobby'||st==='end'?JSON.stringify([pl,revAll]):''].join('~');
   if(k===key)return;key=k;const R=$('rside');
-  if(st==='lobby'||q<0){R.innerHTML=`<div class="qh"><h2>${esc(kName(roster[mem[0]].k))}　第 ${esc(g)} 組</h2></div><p>已加入攻城隊伍，等老師下令進攻。</p><p class="small">老師開始後，這裡會出現題目。每位組員都要填自己的答案，全組的平均正確率就是攻城的力量。</p>${absUI()}`;return}
+  if(st==='lobby'||q<0){R.innerHTML=`<div class="qh"><h2>${esc(kName(roster[mem[0]].k))}　第 ${esc(g)} 組</h2></div><p>已加入攻城隊伍，等老師下令進攻。</p><p class="small">老師開始後，這裡會出現題目。每位組員都要填自己的答案，只要有一位組員答到要點，全組就得分，所以每個人都寫，攻城力量最大。</p>${absUI()}`;return}
   const Q=QS[q];
   if(st==='ans'){if(!ready){key='';R.innerHTML='<p>載入題目中……</p>';return}const m=mine(act),ab=absent(act);
     R.innerHTML=`<div class="qh"><h2>第 ${q+1} 關　${esc(Q.fort)}</h2><span class="tm" id="sTm"></span></div>
       <div class="paper"><div class="q">${esc(Q.q)}</div><div class="pas">${passageHTML(Q.ps)}</div></div>
       ${ctl.length>1?`<div class="tabs">${ctl.map(s=>`<button data-s="${s}" class="${s===act?'sel':''}">${esc(roster[s].nm)}${absent(s)?'（缺席）':L[s]&&L[s].sub?' ✓':''}</button>`).join('')}</div>`:''}
-      ${ab?'<p>這位組員標記為缺席，不列入全組平均。</p>':Q.f.map((f,i)=>`<label class="fld"><span>${esc(f.l)}</span>${f.big?`<textarea data-i="${i}" maxlength="300" ${m.sub?'disabled':''}>${esc(m.f[i])}</textarea>`:`<input data-i="${i}" maxlength="60" autocomplete="off" value="${esc(m.f[i])}" ${m.sub?'disabled':''}>`}</label>`).join('')+
+      ${ab?'<p>這位組員標記為缺席。</p>':Q.f.map((f,i)=>`<label class="fld"><span>${esc(f.l)}</span>${f.big?`<textarea data-i="${i}" maxlength="300" ${m.sub?'disabled':''}>${esc(m.f[i])}</textarea>`:`<input data-i="${i}" maxlength="60" autocomplete="off" value="${esc(m.f[i])}" ${m.sub?'disabled':''}>`}</label>`).join('')+
       (m.sub?`<p class="small">${esc(roster[act].nm)}的答案已送出。收卷前還可以修改。</p><button class="btn gray" id="sEdit" style="width:100%">修改答案</button>`:`<button class="btn" id="sSub" style="width:100%">送出${ctl.length>1?esc(roster[act].nm)+'的':''}答案</button><p class="err" id="sErr" role="alert"></p>`)}${absUI()}`;
     R.querySelectorAll('[data-i]').forEach(x=>x.oninput=()=>{mine(act).f[+x.dataset.i]=x.value;draft(act)});
     R.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{flush();act=b.dataset.s;draw()});
@@ -63,17 +63,23 @@ function draw(){if(!meta||!scene)return;const q=curQ,st=meta.st;$('play').classL
   const lec=st==='lec',avg=rev&&rev.g?rev.g['g'+g]:null;
   const card=s=>{const r=sc[s];const f=(ans[s]||{}).f||[];return `${ctl.length>1?`<h3 class="h3">${esc(roster[s].nm)}</h3>`:''}<div class="paper">${r?`<div>正確率 <b style="font-size:28px">${r.p}%</b>${r.c?`　老師／AI 評語：${esc(r.c)}`:''}</div>`:'<div>沒有作答紀錄。</div>'}${Q.f.map((x,i)=>{const p=r&&r.f?r.f[i]:null,miss=r&&!r.man&&r.miss?r.miss[i]:'';
       return `<div class="rf"><b>${esc(x.l)}</b>${r&&!r.man&&p!=null?`　<span class="${p>=60?'okc':'ngc'}">${p}%</span>`:''}<br>你的答案：${esc(f[i])||'（空白）'}${lec&&miss?`<br><span class="ngc">可以補充：</span>${esc(miss)}`:''}${lec&&rev&&rev.ref?`<br><span class="okc">參考答案：</span>${esc(rev.ref[i])}`:''}</div>`}).join('')}</div>`};
-  R.innerHTML=`<div class="qh"><h2>第 ${q+1} 關　${esc(Q.fort)}</h2><span>${lec?'老師講解中':'戰果公布'}</span></div><p>全組平均正確率</p><div class="bigp">${avg==null?'—':avg+'%'}</div><p>${avg==null?'本組這一關沒有作答。':avg>=meta.thr?'成功攻破要塞！':`還差 ${meta.thr-avg}% 才能攻破，聽完講解再接再厲。`}</p>${lec?`<div class="paper"><div class="q">${esc(Q.q)}</div><div class="pas">${passageHTML(Q.ps,rev&&rev.hl)}</div></div>`:''}${ctl.map(card).join('')}`;
+  R.innerHTML=`<div class="qh"><h2>第 ${q+1} 關　${esc(Q.fort)}</h2><span>${lec?'老師講解中':'戰果公布'}</span></div><p>全組得分率（任一組員答到要點就得分）</p><div class="bigp">${avg==null?'—':avg+'%'}</div><p>${avg==null?'本組這一關沒有作答。':avg>=meta.thr?'成功攻破要塞！':`還差 ${meta.thr-avg}% 才能攻破，聽完講解再接再厲。`}</p>${contrib(q,lec)}${lec?`<div class="paper"><div class="q">${esc(Q.q)}</div><div class="pas">${passageHTML(Q.ps,rev&&rev.hl)}</div></div>`:''}${ctl.map(card).join('')}`;
 }
+// 組內貢獻：每個要點是誰答到的。講解前只顯示「要點 1」，講解時才顯示要點內容
+function contrib(q,lec){if(!rev||!rev.pts)return '';const Q=QS[q];let n=0;const who=t=>mem.filter(s=>sc[s]&&t(sc[s])).map(s=>`<span class="chip done">${esc(roster[s].nm)}</span>`).join('');
+  const rows=Q.f.map((f,i)=>{const H=Q.f.length>1?`<b>${esc(f.l)}</b>・`:'',al=who(r=>(r.av||[])[i]);
+    return (rev.pts[i]||[]).map((l,j)=>{n++;const w=who(r=>((r.h||[])[i]||'')[j]==='1');return `<div class="ct"><span>${H}${lec?esc(l):'要點 '+n}</span><span>${w||'<span class="ngc">沒有人答到</span>'}</span></div>`}).join('')+(al?`<div class="ct"><span>${H}其他可接受的答法</span><span>${al}</span></div>`:'')}).join('');
+  return `<div class="paper"><b>組內貢獻</b>${rows}</div>`}
 function absUI(){return ctl.length>1?`<p class="small">有人缺席嗎？點名字可標記：${ctl.map(s=>`<button class="btn gray sm ab" data-a="${s}" style="margin:3px">${esc(roster[s].nm)}${absent(s)?'：缺席':'：出席'}</button>`).join('')}</p>`:''}
 function bindAbs(){document.querySelectorAll('.ab').forEach(b=>b.onclick=()=>{flush();DB.update(room+'/pl/'+b.dataset.a,{abs:!absent(b.dataset.a)})})}
 new MutationObserver(bindAbs).observe($('rside'),{childList:true});
 
+const gain=s=>{const u=rev&&rev.u&&rev.u['g'+g]&&rev.u['g'+g][s];return u?u.n:0};
 function drawTeam(){const st=meta.st,open=['closed','rev','lec'].includes(st),rv=st==='rev'||st==='lec';
   $('team').innerHTML=mem.map(s=>{const a=ans[s],on=pl[s]&&pl[s].on;const t=absent(s)?'缺席':curQ<0||st==='lobby'||st==='end'?(on?'已就位':'尚未加入'):a&&a.sub?'已送出':hasText(a)?(st==='ans'?'填寫中':'已收卷'):on?(st==='ans'?'思考中':'未作答'):'尚未加入';
-    return `<div class="mem ${on&&!absent(s)?'':'off'}"><img src="${faceImg(heroOf(s))}" alt=""><div><b>${esc(roster[s].nm)}</b><div class="small" style="margin:0">${t}</div></div>${rv&&sc[s]?`<span class="sc">${sc[s].p}%</span>`:'<span></span>'}${open&&hasText(a)?`<div class="an">${QS[curQ].f.map((f,i)=>(QS[curQ].f.length>1?`<b style="font-size:inherit">${esc(f.l)}</b>：`:'')+(esc((a.f||[])[i])||'（空白）')).join('<br>')}</div>`:''}</div>`}).join('')}
+    return `<div class="mem ${on&&!absent(s)?'':'off'}"><img src="${faceImg(heroOf(s))}" alt=""><div><b>${esc(roster[s].nm)}</b><div class="small" style="margin:0">${t}</div></div>${rv&&sc[s]?`<span class="sc">${sc[s].p}%<small>貢獻 ${gain(s)} 個要點</small></span>`:'<span></span>'}${open&&hasText(a)?`<div class="an">${QS[curQ].f.map((f,i)=>(QS[curQ].f.length>1?`<b style="font-size:inherit">${esc(f.l)}</b>：`:'')+(esc((a.f||[])[i])||'（空白）')).join('<br>')}</div>`:''}</div>`}).join('')}
 function drawScene(){const st=meta.st,q=curQ;
-  const k=JSON.stringify([st,q,mem.map(s=>[heroOf(s),absent(s),!!(pl[s]&&pl[s].on),st==='ans'&&!!(ans[s]&&ans[s].sub)]),(st==='rev'||st==='lec')?[rev&&rev.g&&rev.g['g'+g],sc]:0]);
+  const k=JSON.stringify([st,q,mem.map(s=>[heroOf(s),absent(s),!!(pl[s]&&pl[s].on),st==='ans'&&!!(ans[s]&&ans[s].sub)]),(st==='rev'||st==='lec')?[rev&&rev.t,rev&&rev.g&&rev.g['g'+g],sc]:0]);
   if(k===skey)return;skey=k;
   const rv=st==='rev'||st==='lec',avg=rv&&rev&&rev.g?rev.g['g'+g]:null,id=q+':'+(rev&&rev.t);
   if(rv&&played===id&&st==='rev')return; // 動畫播放中不重置
@@ -81,7 +87,7 @@ function drawScene(){const st=meta.st,q=curQ;
   if(q<0||st==='lobby')return;scene.fort(q,meta.thr);
   if(!rv||avg==null)return;const won=avg>=meta.thr,who=mem.filter(s=>sc[s]),fin=()=>{scene.hp(100-avg,`攻城力 ${avg}%`);scene.banner(won?'要塞攻破！':'要塞未破',won)};
   if(played===id||st==='lec'){scene.hp(100-avg,`攻城力 ${avg}%`);if(st!=='lec')fin();else $('arena').classList.toggle('won',won);return}
-  if(!who.length)return;played=id;let h=100;who.forEach((s,i)=>scene.later(()=>{const p=sc[s].p;scene.strike(mem.indexOf(s),p?p+'%':'沒有命中',p);h-=p/who.length;const v=h;scene.later(()=>scene.hp(v),500)},400+i*1150));
+  if(!who.length)return;played=id;who.forEach((s,i)=>scene.later(()=>{const n=gain(s),u=((rev.u||{})['g'+g]||{})[s];scene.strike(mem.indexOf(s),n?`答到 ${n} 個要點`:'沒有命中',n);if(u)scene.later(()=>scene.hp(100-u.u),500)},400+i*1150));
   scene.later(fin,700+who.length*1150);
 }
 function tick(){const e=$('sTm');if(!e||!meta)return;if(!meta.end){e.textContent='';return}const r=Math.max(0,Math.ceil((meta.end-DB.now())/1000));e.textContent=fmt(r);e.classList.toggle('warn',r<=30)}
