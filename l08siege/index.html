@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三國武將攻城戰</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20261228a">
+</head>
+<body>
+<section class="scr center" id="join">
+  <form class="card px" id="fJoin">
+    <h1>三國武將攻城戰</h1>
+    <p class="sub">第八課・思維建構。答得越完整，攻城的力量越大。</p>
+    <div class="seg" id="jMode"><button type="button" data-m="solo" class="sel">我自己一台</button><button type="button" data-m="team">整組共用一台</button></div>
+    <div class="row2">
+      <label>房號<input id="jCode" inputmode="numeric" maxlength="4" required autocomplete="off"></label>
+      <label><span id="jWhoL">座號</span><input id="jWho" inputmode="numeric" maxlength="2" required autocomplete="off"></label>
+    </div>
+    <div id="jHeroBox"><div class="sub" style="margin:0">選擇你的武將</div><div class="heroes" id="jHeroes"></div></div>
+    <button class="btn" style="width:100%">加入攻城隊伍</button>
+    <p class="err" id="jErr" role="alert"></p>
+  </form>
+</section>
+
+<section class="scr" id="play">
+  <div class="lside">
+    <div class="arena" id="arena"></div>
+    <div class="team" id="team"></div>
+  </div>
+  <div class="rside" id="rside"></div>
+</section>
+
+<section class="scr center" id="tsetup">
+  <form class="card px" id="fRoom" style="width:min(720px,100%)">
+    <h1>教師開房</h1>
+    <p class="sub">第八課〈畫說湖心亭看雪〉思維建構（一）Q1～Q8，共八座要塞</p>
+    <h3 class="h3">分組名單</h3>
+    <p class="small">欄位：座號、姓名、國、組別、等級。上傳 Excel／CSV，或從 Excel 複製後貼在下面。名單只存在這台電腦和當次的房間。</p>
+    <div class="frow"><input type="file" id="rFile" accept=".xlsx,.xls,.csv" aria-label="上傳分組名單"><button class="btn gray" type="button" id="rClr">清除名單</button></div>
+    <textarea id="rText" rows="3" aria-label="貼上名單" placeholder="在這裡貼上名單"></textarea>
+    <p class="small" id="rInfo"></p>
+    <div class="row2">
+      <label>攻破要塞的門檻（全組平均正確率）<select id="sThr"><option value="50">50%</option><option value="60" selected>60%</option><option value="70">70%</option><option value="80">80%</option></select></label>
+      <label>背景音樂（只在老師電腦播放，可不選）<input type="file" id="mFile" accept="audio/*"></label>
+    </div>
+    <p class="small" id="mName"></p>
+    <button class="btn" style="width:100%">建立新房間</button>
+    <button class="btn gray" type="button" id="tResume" style="width:100%;margin-top:10px" hidden>回到上次的房間</button>
+    <p class="err" id="rErr" role="alert"></p>
+  </form>
+</section>
+
+<section class="scr" id="teacher">
+  <div class="tbar">
+    <h2>三國武將攻城戰</h2>
+    <span>房號</span><span class="code" id="tCode">----</span>
+    <button class="btn gray sm" id="mPlay">播放音樂</button>
+    <button class="btn gray sm" id="tXls">匯出作答紀錄</button>
+    <button class="btn gray sm" id="tEnd">總戰績</button>
+    <button class="btn gray sm" id="tNew">開新房間</button>
+  </div>
+  <div class="forts" id="tForts"></div>
+  <div class="tmain" id="tMain"></div>
+  <div class="ctl" id="tCtl"></div>
+</section>
+
+<div class="dlg" id="ai" hidden><div class="card px" style="width:min(820px,100%)">
+  <h1 style="font-size:28px">請 AI 複評</h1>
+  <p class="small">① 按「複製」，貼到 Claude 或其他 AI 的對話框送出。內容只有編號和答案，沒有學生姓名。</p>
+  <textarea id="aiOut" rows="6" readonly aria-label="給 AI 的文字"></textarea>
+  <button class="btn sm" type="button" id="aiCopy">複製</button>
+  <p class="small">② 把 AI 回覆的「編號,分數,評語」整段貼回來，再按「套用」。</p>
+  <textarea id="aiIn" rows="6" aria-label="貼回 AI 的回覆"></textarea>
+  <p class="err" id="aiMsg" role="status"></p>
+  <div class="frow" style="justify-content:flex-end"><button class="btn gray sm" type="button" id="aiClose">關閉</button><button class="btn sm" type="button" id="aiApply">套用</button></div>
+</div></div>
+<button class="sfx" id="sfx" hidden>音效：開</button>
+<div class="mode" id="mode"></div>
+<script src="lib/firebase-app-compat.js"></script>
+<script src="lib/firebase-database-compat.js"></script>
+<script src="config.js?v=20261228a"></script>
+<script src="data.js?v=20261228a"></script>
+<script src="net.js?v=20261228a"></script>
+<script src="common.js?v=20261228a"></script>
+<script>
+// 教師版（網址加 ?t）才載入參考答案與判分程式
+(new URLSearchParams(location.search).has('t')?['lib/qrcode.js','lib/xlsx.full.min.js','key.js','judge.js','teacher.js']:['student.js'])
+ .forEach(f=>{const s=document.createElement('script');s.src=f+'?v=20261228a';s.async=false;document.body.append(s)});
+</script>
+</body>
+</html>
